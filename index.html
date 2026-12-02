@@ -113,8 +113,9 @@
   .campo{border:1px solid var(--bordo);background:var(--card);border-radius:8px;padding:0 10px;font-size:16px;line-height:1.2;color:var(--testo);width:100%;min-width:0;max-width:100%;height:48px;display:block}
   textarea.campo{height:auto;padding:11px 10px}
   /* iPhone (Safari): data e ora hanno una larghezza minima loro e uscivano dalla colonna */
-  input.campo[type=date],input.campo[type=time]{-webkit-appearance:none;appearance:none;text-align:left}
-  input.campo::-webkit-date-and-time-value{text-align:left;margin:0}
+  input.campo[type=date],input.campo[type=time]{-webkit-appearance:none;appearance:none;text-align:left;padding-top:0;padding-bottom:0;line-height:46px}
+  /* Safari non centra in verticale il testo di data e ora: l'altezza della riga uguale alla casella lo mette al centro */
+  input.campo::-webkit-date-and-time-value{text-align:left;margin:0;line-height:46px;min-height:46px}
   input.campo::-webkit-datetime-edit{padding:0}
   select.campo{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--sec) 50%),linear-gradient(135deg,var(--sec) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
   .chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--testo)}
@@ -192,7 +193,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.1.2';
+const VER_TEL='t0.1.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
