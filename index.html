@@ -107,10 +107,16 @@
   .foglio .bd{padding:4px 16px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
   .foglio .pd{display:flex;gap:8px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--bordo)}
   .foglio .pd .btn{flex:1}
-  .campi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .campi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
   .cmp{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--sec);min-width:0}
   .cmp.pieno{grid-column:1/-1}
-  .campo{border:1px solid var(--bordo);background:var(--card);border-radius:8px;padding:11px 10px;font-size:16px;color:var(--testo);width:100%;min-width:0}
+  .campo{border:1px solid var(--bordo);background:var(--card);border-radius:8px;padding:0 10px;font-size:16px;line-height:1.2;color:var(--testo);width:100%;min-width:0;max-width:100%;height:48px;display:block}
+  textarea.campo{height:auto;padding:11px 10px}
+  /* iPhone (Safari): data e ora hanno una larghezza minima loro e uscivano dalla colonna */
+  input.campo[type=date],input.campo[type=time]{-webkit-appearance:none;appearance:none;text-align:left}
+  input.campo::-webkit-date-and-time-value{text-align:left;margin:0}
+  input.campo::-webkit-datetime-edit{padding:0}
+  select.campo{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--sec) 50%),linear-gradient(135deg,var(--sec) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
   .chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--testo)}
   .chk input{width:20px;height:20px}
   .calc{background:var(--pri-t);border:1px solid var(--pri);color:var(--pri);border-radius:8px;padding:10px;font-size:14px}
@@ -126,6 +132,18 @@
   .benv li{margin:6px 0}
   .targa{font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;padding:4px 8px;border:1px solid var(--testo);border-left:6px solid #1d4ed8;border-radius:3px}
   .kb-col{border-left:4px solid var(--k)}
+  /* tasto aggiorna dati: gira mentre sincronizza, poi un attimo verde o rosso */
+  @keyframes gira{to{transform:rotate(360deg)}}
+  @keyframes pulsa{0%{transform:scale(.6)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+  @keyframes scuoti{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  .gira svg{animation:gira .8s linear infinite}
+  #b-sync{transition:color .2s,background .2s}
+  #b-sync.gira{color:var(--pri)}
+  #b-sync.fatto{color:var(--ok);background:var(--ok-t)}
+  #b-sync.fatto svg{animation:pulsa .35s ease-out}
+  #b-sync.errato{color:var(--err);background:var(--err-t);animation:scuoti .3s ease-in-out 2}
+  .nuova{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--pri-t);border:1px solid var(--pri);color:var(--pri);font-size:13px}
+  @media (prefers-reduced-motion:reduce){.gira svg,#b-sync.fatto svg,#b-sync.errato{animation:none}}
 </style>
 </head>
 <body>
@@ -174,7 +192,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.1.0';
+const VER_TEL='t0.1.2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -637,7 +655,7 @@ let SYNC={liv:'warn',testo:'Non ancora sincronizzato'};
 function programmaSync(ms){clearTimeout(syncT);syncT=setTimeout(sincronizza,ms)}
 async function sincronizza(){if(syncInCorso)return;const c=cfg();if(!PROVA&&(!ACCOUNT||!c.itemId))return;
   if(!navigator.onLine){statoSync('warn',OPS.length?OPS.length+' modifiche da salvare: senza rete, partono quando torna':'Senza rete: dati dell\'ultima sincronizzazione');return}
-  syncInCorso=true;statoSync('warn','Sincronizzo con OneDrive…');
+  syncInCorso=true;statoSync('warn','Sincronizzo con OneDrive…');animaSync('gira');
   try{for(let i=0;i<4;i++){
       const d=await scarica();RAW=d.x;ETAG=d.etag;
       if(!OPS.length)break;
@@ -645,10 +663,29 @@ async function sincronizza(){if(syncInCorso)return;const c=cfg();if(!PROVA&&(!AC
       const r=await carica(x,ETAG);if(r.ok){RAW=x;ETAG=r.etag;OPS=OPS.filter(o=>!fatte.includes(o));salvaOps();break}
       /* il file è cambiato (salvato dal PC) mentre salvavo: riparto dall'ultima versione */}
     await idbSet('dati',{raw:RAW,etag:ETAG});ultimaSync=Date.now();lsSet('tel-ultima',String(ultimaSync));
-    ricostruisci();render();statoSync(OPS.length?'warn':'ok',OPS.length?OPS.length+' modifiche ancora da salvare':'Sincronizzato con OneDrive alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))}
-  catch(e){console.error(e);statoSync('err',e.message==='accesso'?'Serve di nuovo l\'accesso a Microsoft':'Sincronizzazione non riuscita ('+e.message+')'+(OPS.length?': '+OPS.length+' modifiche in attesa':''))}
+    ricostruisci();render();statoSync(OPS.length?'warn':'ok',OPS.length?OPS.length+' modifiche ancora da salvare':'Sincronizzato con OneDrive alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));animaSync('fatto')}
+  catch(e){console.error(e);animaSync('errato');statoSync('err',e.message==='accesso'?'Serve di nuovo l\'accesso a Microsoft':'Sincronizzazione non riuscita ('+e.message+')'+(OPS.length?': '+OPS.length+' modifiche in attesa':''))}
   finally{syncInCorso=false}}
+/* tasto «aggiorna dati» animato: gira mentre sincronizza, poi un attimo verde (fatto) o rosso (non riuscito) */
+let animaT=null;
+function animaSync(st){const b=$('b-sync');if(!b)return;clearTimeout(animaT);b.classList.remove('gira','fatto','errato');void b.offsetWidth;b.classList.add(st);
+  if(st==='fatto'){b.querySelector('use').setAttribute('href','#check');animaT=setTimeout(()=>{b.classList.remove('fatto');b.querySelector('use').setAttribute('href','#refresh')},1400)}
+  else{b.querySelector('use').setAttribute('href','#refresh');if(st==='errato')animaT=setTimeout(()=>b.classList.remove('errato'),1400)}}
 addEventListener('online',()=>programmaSync(500));
+
+/* ---------- aggiornamento dell'app ----------
+   controlla sul sito se c'è una versione nuova (VER_TEL in index.html); «Aggiorna l'app» svuota la cache del telefono e ricarica.
+   Le modifiche non ancora salvate restano: stanno nel telefono, non nella cache dell'app. */
+let NUOVA=null;
+async function controllaVersione(){if(!navigator.onLine)return null;try{const t=await (await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const VER_TEL='([^']+)'/);NUOVA=m&&m[1]!==VER_TEL?m[1]:null}catch(e){}return NUOVA}
+async function aggiornaApp(){if(!navigator.onLine){toast('Serve la rete per aggiornare l\'app');return}
+  document.querySelectorAll('[data-aggiorna]').forEach(b=>{b.disabled=true;b.classList.add('gira');const s=b.querySelector('span');if(s)s.textContent='Aggiorno…'});
+  lsSet('tel-ver-prima',VER_TEL);
+  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r)await r.update();if(window.caches){const k=await caches.keys();await Promise.all(k.map(x=>caches.delete(x)))}}catch(e){}
+  location.replace(location.pathname+'?agg='+Date.now())}
+async function verificaAggiornamento(b){if(b){b.disabled=true;b.classList.add('gira')}const v=await controllaVersione();if(b){b.disabled=false;b.classList.remove('gira')}
+  if(v){render();toast('C\'è la versione '+v+': premi «Aggiorna l\'app»')}else toast(navigator.onLine?'Hai già l\'ultima versione ('+VER_TEL+')':'Senza rete non posso controllare')}
+const boxAggiorna=()=>NUOVA?`<div class="nuova"><span class="grow">È disponibile la versione <b>${esc(NUOVA)}</b></span><button class="btn pic" data-aggiorna onclick="aggiornaApp()">${ic('refresh','i s')}<span>Aggiorna l'app</span></button></div>`:'';
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){OGGI=iso(new Date());programmaSync(300)}});
 
 /* ---------- navigazione ---------- */
@@ -700,7 +737,7 @@ VISTE.oggi=()=>{
   const sco=G.ore?scoDisp(ym):null,fe=G.ore?ORE.ferieDisp(+OGGI.slice(0,4)):null,bu=G.ore||G.arch?bustaDelMese(ym):null;
   const S=tutteScadenze().filter(s=>s.d>=dAdd(OGGI,-30)).slice(0,5),ult=SP()?SP().mov.filter(m=>m.d<=OGGI).sort((x,z)=>x.d<z.d?1:-1).slice(0,4):[];
   const dl=new Date();
-  return{t:'Oggi',st:GGL[dl.getDay()]+' '+dl.getDate()+' '+MESI[dl.getMonth()],h:`${syncBox()}
+  return{t:'Oggi',st:GGL[dl.getDay()]+' '+dl.getDate()+' '+MESI[dl.getMonth()],h:`${boxAggiorna()}${syncBox()}
     ${G.ore?`<div class="card oggi click" onclick="UI.giorno=OGGI;vai('turni')">${g&&g.k?tTag(g.k,'big'):'<span class="t big">–</span>'}<div class="grow"><b>${g&&g.k?esc(turnoN(g.k)):'Nessun turno'}</b>${g&&g.prev?' <span class="sub">previsto</span>':''}
       <div class="sub">${g&&g.lav?g.s+' – '+g.f:''}${g&&g.note?' · '+esc(g.note):''}</div><div class="sub">domani ${gd&&gd.k?tTag(gd.k)+' '+esc(turnoN(gd.k))+(gd.lav?' '+gd.s:''):'—'}</div></div></div>`:''}
     <div class="kpis">
@@ -875,8 +912,10 @@ VISTE.altro=()=>{const S=tutteScadenze().filter(s=>s.d<=dAdd(OGGI,30)).length,bp
       ${voce('doc','folder','var(--doc)','Documenti',((G.doc&&G.doc.docs)||[]).length+' documenti')}
       ${voce('todo','kanban','#475569','Cose da fare',nSub+' subito · '+nCorso+' in corso')}
       ${voce('imp','cog','#64748B','Collegamento',esc(cfg().percorso||'OneDrive'))}</div>
-    ${SP()?catMese():''}${syncBox()}<div class="sub" style="text-align:center">Gestionale sul telefono ${VER_TEL}</div>`,
-    dopo:()=>{document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>vai('altro',el.dataset.p));const i=$('q');i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim()){UI.docQ=i.value.trim();vai('altro','cerca')}}}}};
+    ${SP()?catMese():''}${syncBox()}
+    <div class="card"><div class="riga">${ic('refresh')}<div class="grow">App<div class="sub">versione ${VER_TEL}${NUOVA?' · disponibile la '+esc(NUOVA):''}</div></div>
+      ${NUOVA?`<button class="btn pic" data-aggiorna onclick="aggiornaApp()">${ic('refresh','i s')}<span>Aggiorna l'app</span></button>`:`<button class="btn sec pic" id="a-ver">${ic('refresh','i s')}<span>Controlla aggiornamenti</span></button>`}</div></div>`,
+    dopo:()=>{if($('a-ver'))$('a-ver').onclick=()=>verificaAggiornamento($('a-ver'));document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>vai('altro',el.dataset.p));const i=$('q');i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim()){UI.docQ=i.value.trim();vai('altro','cerca')}}}}};
 function catMese(){const ym=ymOf(OGGI),o={};SP().mov.forEach(m=>{if(m.t!=='u'||!m.d.startsWith(ym))return;o[m.cat||'']=(o[m.cat||'']||0)+impB(m)});
   const L=Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,6),mx=L.length?L[0][1]:1;
   return `<div class="card"><div class="hd">Categorie di ${MESI[+ym.slice(5)-1]}</div>${L.map(([id,v])=>{const c=catDi(id);return `<div class="riga" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(nomeCat(c)||'Senza categoria')}</span><b>${eur(v)}</b></div><div class="bar"><i style="width:${Math.max(2,v/mx*100)}%;background:${esc(colCat(c))}"></i></div></div>`}).join('')||'<div class="vuoto">Nessuna uscita.</div>'}</div>`}
@@ -953,7 +992,11 @@ PAGINE.imp=()=>{const c=cfg();
   await initMsal();
   if(PROVA){salvaCfg({...cfg(),percorso:'prova locale'})}
   const c=await idbGet('dati');if(c&&c.raw&&!PROVA){RAW=c.raw;ETAG=c.etag;ricostruisci();statoSync(OPS.length?'warn':'ok',ultimaSync?'Ultima sincronizzazione: '+new Date(ultimaSync).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Dati salvati sul telefono')}
+  /* dopo «Aggiorna l'app»: tolgo il parametro dall'indirizzo e dico a che versione sono passato */
+  if(/[?&]agg=/.test(location.search))history.replaceState(null,'',location.pathname+(PROVA?'?prova':''));
+  const prima=lsGet('tel-ver-prima','');if(prima){try{localStorage.removeItem('tel-ver-prima')}catch(e){}setTimeout(()=>toast(prima===VER_TEL?'L\'app è già all\'ultima versione ('+VER_TEL+')':'App aggiornata alla versione '+VER_TEL),400)}
   render();sincronizza();
+  controllaVersione().then(v=>{if(v)render()});
 })();
 </script>
 </body>
