@@ -203,7 +203,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.4.4';
+const VER_TEL='t0.4.6';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -1170,16 +1170,22 @@ PAGINE.gar=()=>{const y=OGGI.slice(0,4);
       document.querySelectorAll('.dcard[data-f]').forEach(b=>b.onclick=()=>apriFile(b.dataset.f));
       document.querySelectorAll('[data-vfoto]').forEach(b=>b.onclick=()=>{const v=veicDi(b.dataset.vfoto);fotoDocumento({veic:v.id,n:b.dataset.n+' '+(v.modello||v.marca||'')})})}}};
 const fileDoc=x=>x?(Array.isArray(x.files)?x.files:x.file?[x.file]:[]):[];
+/* documenti caricati insieme (stesso giorno e scadenza) e scelta del file quando sono più di uno */
+const insiemeDocT=(u,L)=>L.filter(d=>d===u||(d.agg&&d.agg===u.agg&&(d.scad||'')===(u.scad||'')));
+const nomeFileT=p=>String(p).split('/').pop().replace(/^dc[0-9a-z]+(~[0-9a-z]+)?-/,'');
+function apriFiles(s,norm){const F=String(s||'').split('|').filter(Boolean),n=norm||(x=>x);if(F.length<2){apriFile(F[0]?n(F[0]):'');return}
+  const v=foglio('Quale file apri?',F.map((f,i)=>`<button class="riga click" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit" data-i="${i}">${ic('file')}<div class="grow ell">${esc(nomeFileT(f))}</div></button>`).join(''));
+  v.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{v.remove();apriFile(n(F[+b.dataset.i]))})}
 /* documenti del veicolo a griglia (come sul PC): spunta se c'è già, tocchi per aprire il file; quelli che mancano si fotografano */
 const TIPI_DOC_VEIC=[['Libretto',/librett|carta di circolaz/i],['Assicurazione',/assicuraz|polizz|\brc\b|quietanz/i],['Bollo',/bollo/i],['Revisione',/revision/i],['Tagliando',/tagliand|manutenz|service/i]];
 function grigliaDocVeicT(v){const D=((G.doc&&G.doc.docs)||[]).filter(d=>d.veic===v.id),usati=new Set();
   const card=(tit,L)=>{const u=L.slice().sort((a,b)=>((b.scad||b.agg||'')>(a.scad||a.agg||'')?1:-1))[0];
     if(!u)return `<button class="dcard vuota" data-vfoto="${esc(v.id)}" data-n="${esc(tit)}"><b>${esc(tit)}</b><span class="sub">da aggiungere</span><span class="sub" style="color:var(--pri)">${ic('camera','i s')} Fotografa</span></button>`;
-    const f=fileDoc(u)[0];return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}</span>${u.scad?stScad(u.scad):''}</button>`};
+    const f=insiemeDocT(u,L).flatMap(fileDoc).join('|');return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}${f.includes('|')?' · '+f.split('|').length+' file':''}</span>${u.scad?stScad(u.scad):''}</button>`};
   let h=TIPI_DOC_VEIC.map(([t,re])=>{const L=D.filter(d=>re.test(d.n+' '+(d.note||'')));L.forEach(d=>usati.add(d.id));return card(t,L)}).join('');
   h+=D.filter(d=>!usati.has(d.id)).map(d=>card(d.n,[d])).join('');return h}
 const cartDi=id=>((G.doc&&G.doc.cart)||[]).find(c=>c.id===id)||{n:''};
-function rigaDoc(x){const f=fileDoc(x);return `<div class="riga ${f.length?'click':''}" ${f.length?`data-f="${esc(f[0])}"`:''}>${ic(x.tipo==='nota'?'list':'file')}<div class="grow"><div class="ell">${esc(x.n)}</div><div class="sub">${(p=>p?esc(p.n.split(' ')[0])+' · ':'')((((G.isee&&G.isee.nucleo)||[]).find(p=>p.id===x.persona)))}${esc(cartDi(x.cart).n)}${f.length>1?' · '+f.length+' file':''}${x.tipo==='nota'&&x.testo?' · '+esc(x.testo.slice(0,60)):''}</div></div>${x.scad?stScad(x.scad):''}</div>`}
+function rigaDoc(x){const f=fileDoc(x);return `<div class="riga ${f.length?'click':''}" ${f.length?`data-f="${esc(f.join('|'))}"`:''}>${ic(x.tipo==='nota'?'list':'file')}<div class="grow"><div class="ell">${esc(x.n)}</div><div class="sub">${(p=>p?esc(p.n.split(' ')[0])+' · ':'')((((G.isee&&G.isee.nucleo)||[]).find(p=>p.id===x.persona)))}${esc(cartDi(x.cart).n)}${f.length>1?' · '+f.length+' file':''}${x.tipo==='nota'&&x.testo?' · '+esc(x.testo.slice(0,60)):''}</div></div>${x.scad?stScad(x.scad):''}</div>`}
 /* documenti personali a griglia, per ogni persona (come sul PC) */
 const TIPI_DOC_PERS=[['Carta d\'identità',/carta d.?identit|\bc\.?i\.?\b|identit/i],['Codice fiscale / Tessera sanitaria',/codice fiscale|tessera sanitaria|\btessera\b|\bcf\b/i],['Patente',/patente/i],['Passaporto',/passaport/i]];
 const personeT=()=>(G.isee&&G.isee.nucleo)||[];
@@ -1187,7 +1193,7 @@ const cartPersT=c=>/identit|personal/i.test((c&&c.n)||'');
 function grigliaDocPersT(p,cartId){const D=((G.doc&&G.doc.docs)||[]).filter(d=>d.persona===p.id&&d.tipo!=='nota'),usati=new Set(),nome=p.n.split(' ')[0];
   const card=(tit,L,nuovo)=>{const u=L.slice().sort((a,b)=>((b.scad||b.agg||'')>(a.scad||a.agg||'')?1:-1))[0];
     if(!u)return `<button class="dcard vuota" data-pfoto="${esc(p.id)}" data-c="${esc(cartId)}" data-n="${esc(nuovo)}"><b>${esc(tit)}</b><span class="sub">da aggiungere</span><span class="sub" style="color:var(--pri)">${ic('camera','i s')} Fotografa</span></button>`;
-    const f=fileDoc(u)[0];return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}</span>${u.scad?stScad(u.scad):''}</button>`};
+    const f=insiemeDocT(u,L).flatMap(fileDoc).join('|');return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}${f.includes('|')?' · '+f.split('|').length+' file':''}</span>${u.scad?stScad(u.scad):''}</button>`};
   let h=TIPI_DOC_PERS.map(([t,re])=>{const L=D.filter(d=>re.test(d.n+' '+(d.note||'')));L.forEach(d=>usati.add(d.id));return card(t,L,t+' '+nome)}).join('');
   h+=D.filter(d=>!usati.has(d.id)).map(d=>card(d.n,[d],d.n)).join('');return h}
 /* documenti della casa a griglia (come sul PC) */
@@ -1196,23 +1202,23 @@ const cartCasaT=c=>/casa|abitaz|immobil/i.test((c&&c.n)||'');
 function grigliaDocCasaT(cartId){const D=((G.doc&&G.doc.docs)||[]).filter(d=>d.cart===cartId&&d.tipo!=='nota'),usati=new Set();
   const card=(tit,L,nuovo)=>{const u=L.slice().sort((a,b)=>((b.scad||b.agg||'')>(a.scad||a.agg||'')?1:-1))[0];
     if(!u)return `<button class="dcard vuota" data-cfoto="${esc(cartId)}" data-n="${esc(nuovo)}"><b>${esc(tit)}</b><span class="sub">da aggiungere</span><span class="sub" style="color:var(--pri)">${ic('camera','i s')} Fotografa</span></button>`;
-    const f=fileDoc(u)[0];return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}</span>${u.scad?stScad(u.scad):''}</button>`};
+    const f=insiemeDocT(u,L).flatMap(fileDoc).join('|');return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}${f.includes('|')?' · '+f.split('|').length+' file':''}</span>${u.scad?stScad(u.scad):''}</button>`};
   let h=TIPI_DOC_CASA.map(([t,re])=>{const L=D.filter(d=>!usati.has(d.id)&&re.test(d.n+' '+(d.note||'')));L.forEach(d=>usati.add(d.id));return card(t,L,t)}).join('');
   h+=D.filter(d=>!usati.has(d.id)).map(d=>card(d.n,[d],d.n)).join('');return h}
-PAGINE.doc=()=>{const D=((G.doc&&G.doc.docs)||[]),C=(G.doc&&G.doc.cart)||[],cf=UI.docC||'',cc=C.find(c=>c.id===cf),pers=cf&&cartPersT(cc)&&personeT().length,casa=cf&&cartCasaT(cc);
+PAGINE.doc=()=>{const D=((G.doc&&G.doc.docs)||[]).filter(x=>!x.veic&&!x.gar),C=((G.doc&&G.doc.cart)||[]).filter(c=>!/^(auto|moto|garage|veicol)/i.test(c.n||'')||D.some(d=>d.cart===c.id)),cf=UI.docC||'',cc=C.find(c=>c.id===cf),pers=cf&&cartPersT(cc)&&personeT().length,casa=cf&&cartCasaT(cc);
   const L=D.filter(x=>!cf||x.cart===cf).filter(x=>!pers||!personeT().some(p=>p.id===x.persona)).sort((a,b)=>(a.agg||'')<(b.agg||'')?1:-1).slice(0,cf?500:20);
   return{t:'Documenti',h:`<div class="chips"><button class="chip ${!cf?'on':''}" data-c="">Recenti</button>${C.map(c=>`<button class="chip ${cf===c.id?'on':''}" data-c="${esc(c.id)}">${esc(c.n)}</button>`).join('')}</div>
     ${pers?personeT().map(p=>`<div class="card"><div class="hd">${esc(p.n)}<span class="dx sub">${esc(p.rel||'')}</span></div><div class="dgriglia">${grigliaDocPersT(p,cf)}</div></div>`).join(''):''}
     ${casa?`<div class="card"><div class="hd">Documenti della casa</div><div class="dgriglia">${grigliaDocCasaT(cf)}</div></div>`:''}
     ${casa?'':!pers||L.length?`<div class="card">${pers?'<div class="hd">Da assegnare a una persona</div>':''}${L.map(rigaDoc).join('')||'<div class="vuoto">Nessun documento.</div>'}</div>`:''}<div class="sub">Tocca un documento per aprire il file da OneDrive.</div>`,
-    dopo:()=>{document.querySelectorAll('[data-c]:not([data-pfoto]):not([data-cfoto])').forEach(b=>b.onclick=()=>{UI.docC=b.dataset.c;render()});document.querySelectorAll('[data-f]').forEach(el=>el.onclick=()=>apriFile(el.dataset.f.startsWith('documenti/')?el.dataset.f:'documenti/'+el.dataset.f.split('/').pop()));
+    dopo:()=>{document.querySelectorAll('[data-c]:not([data-pfoto]):not([data-cfoto])').forEach(b=>b.onclick=()=>{UI.docC=b.dataset.c;render()});document.querySelectorAll('[data-f]').forEach(el=>el.onclick=()=>apriFiles(el.dataset.f,f=>f.startsWith('documenti/')?f:'documenti/'+f.split('/').pop()));
       document.querySelectorAll('[data-pfoto]').forEach(b=>b.onclick=()=>fotoDocumento({persona:b.dataset.pfoto,cartId:b.dataset.c,n:b.dataset.n}));
       document.querySelectorAll('[data-cfoto]').forEach(b=>b.onclick=()=>fotoDocumento({cartId:b.dataset.cfoto,n:b.dataset.n}))}}};
 PAGINE.cerca=()=>{const q=UI.docQ.toLowerCase(),has=s=>String(s||'').toLowerCase().includes(q);
   const D=((G.doc&&G.doc.docs)||[]).filter(x=>has(x.n)||has(x.note)||has(x.testo)).slice(0,20),M=SP()?SP().mov.filter(m=>has(m.note)).sort((a,b)=>a.d<b.d?1:-1).slice(0,20):[],S=tutteScadenze().filter(s=>has(s.n)).slice(0,10);
   return{t:'Cerca',st:'«'+UI.docQ+'»',h:`${D.length?`<div class="card"><div class="hd">Documenti</div>${D.map(rigaDoc).join('')}</div>`:''}${S.length?`<div class="card"><div class="hd">Scadenze</div>${S.map(rigaScad).join('')}</div>`:''}
     ${M.length?`<div class="card"><div class="hd">Movimenti</div>${M.map(rigaMov).join('')}</div>`:''}${D.length||S.length||M.length?'':'<div class="vuoto">Nessun risultato.</div>'}`,
-    dopo:()=>document.querySelectorAll('[data-f]').forEach(el=>el.onclick=()=>apriFile(el.dataset.f))}};
+    dopo:()=>document.querySelectorAll('[data-f]').forEach(el=>el.onclick=()=>apriFiles(el.dataset.f))}};
 /* cose da fare: lista «_todo» del PC, con le colonne Subito, Meno urgenti, Lungo termine, In corso, Fatte */
 const TODO_ID='_todo',COL_TODO=[['sub','Subito','var(--err)'],['meno','Meno urgenti','var(--warn)'],['lungo','Lungo termine','var(--pri)'],['corso','In corso','#7C3AED'],['fatte','Fatte','var(--ok)']];
 const todoD=()=>G.sub&&G.sub[TODO_ID]?{card:G.sub[TODO_ID].card||[]}:null;
