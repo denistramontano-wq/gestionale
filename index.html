@@ -205,7 +205,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.7.0';
+const VER_TEL='t0.9.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -1218,6 +1218,7 @@ VISTE.altro=()=>{const S=tutteScadenze().filter(s=>s.d<=dAdd(OGGI,30)).length,bp
   const voce=(p,icn,col,n,sub)=>`<div class="riga click" data-p="${p}"><span class="ci" style="background:${col}">${ic(icn,'i s')}</span><div class="grow">${n}<div class="sub">${sub}</div></div>${ic('right','i s')}</div>`;
   return{t:'Altro',h:`<div class="cerca">${ic('search','i s')}<input id="q" placeholder="Cerca documenti, spese, scadenze…" value="${esc(UI.docQ)}"></div>
     <div class="card">${voce('scad','cal','#475569','Scadenze',S+' nei prossimi 30 giorni')}
+      ${(()=>{const R=rateTutteT().filter(o=>o.pag<o.P.n);return R.length?voce('rate','receipt','#B45309','Rate in corso',R.length+(R.length===1?' pagamento':' pagamenti')+' · residuo '+eur(r2(R.reduce((s,o)=>s+o.res,0)))):''})()}
       ${G.arch?voce('buste','banknote','var(--ore)','Buste paga',ub?'ultima: '+nomeBusta(ub)+' · '+eur(ub.pagamento):'—'):''}
       ${BL()?voce('bol','zap','var(--bol)','Bollette',bp?bp+' da pagare':'niente da pagare'):''}
       ${GAR().veic.length?voce('gar','car','var(--gar)','Garage',GAR().veic.length+' veicoli'):''}
@@ -1270,6 +1271,7 @@ PAGINE.gar=()=>{const y=OGGI.slice(0,4);
     dopo:()=>{document.querySelectorAll('[data-rif]').forEach(b=>b.onclick=()=>formRif({veic:b.dataset.rif}));
       document.querySelectorAll('.dcard[data-f]').forEach(b=>b.onclick=()=>apriFiles(b.dataset.f));
       document.querySelectorAll('[data-mf]').forEach(b=>b.onclick=()=>apriFiles(b.dataset.mf));
+      document.querySelectorAll('[data-mp]').forEach(b=>b.onclick=e=>{e.stopPropagation();foglioPianoT(b.dataset.mp)});
       document.querySelectorAll('[data-vfoto]').forEach(b=>b.onclick=()=>{const v=veicDi(b.dataset.vfoto);fotoDocumento({veic:v.id,n:b.dataset.n+' '+(v.modello||v.marca||'')})})}}};
 const fileDoc=x=>x?(Array.isArray(x.files)?x.files:x.file?[x.file]:[]):[];
 /* documenti caricati insieme (stesso giorno e scadenza) e scelta del file quando sono più di uno */
@@ -1288,7 +1290,36 @@ const docDiT=id=>((G.doc&&G.doc.docs)||[]).find(d=>d.id===id);
 function manutVeicT(v){const T=tabGarT().find(o=>/^manutenz/i.test(o.x.n));if(!T)return '';const C=T.X.campi||[],cV=C.find(c=>c.t==='veicolo'),cD=C.find(c=>c.t==='data'),cL=C.find(c=>/lavoro|intervento|descriz/i.test(c.n)&&c.t==='testo')||C.find(c=>c.t==='testo'),cI=C.find(c=>c.t==='importo'),cK=C.find(c=>c.t==='numero'&&/km/i.test(c.n));
   if(!cV)return '';const L=(T.X.righe||[]).filter(r=>r[cV.k]===v.id).sort((a,b)=>String(cD&&b[cD.k]||'').localeCompare(String(cD&&a[cD.k]||''))).slice(0,4);if(!L.length)return '';
   return `<div class="hd" style="border-top:1px solid var(--bordo)">Manutenzioni</div>${L.map(r=>{const d=r._doc&&docDiT(r._doc),f=d?fileDoc(d).join('|'):'';
-    return `<div class="riga ${f?'click':''}" ${f?`data-mf="${esc(f)}"`:''}>${ic('wrench','i s')}<div class="grow"><div class="ell">${esc(cL&&r[cL.k]||'—')}</div><div class="sub">${cD&&r[cD.k]?fDb(r[cD.k]):''}${cK&&r[cK.k]!=null?' · '+NF0.format(r[cK.k])+' km':''}${f?' · '+(f.includes('|')?f.split('|').length+' file':'fattura'):''}</div></div>${cI&&r[cI.k]!=null?`<div class="num">${eur(r[cI.k])}</div>`:''}${f?ic('file','i s'):''}</div>`}).join('')}`}
+    const P=pianoT(r,cI),pag=P?P.righe.filter(x=>x.d<=OGGI).length:0;
+    return `<div class="riga ${f?'click':''}" ${f?`data-mf="${esc(f)}"`:''}>${ic('wrench','i s')}<div class="grow"><div class="ell">${esc(cL&&r[cL.k]||'—')}</div><div class="sub">${cD&&r[cD.k]?fDb(r[cD.k]):''}${cK&&r[cK.k]!=null?' · '+NF0.format(r[cK.k])+' km':''}${f?' · '+(f.includes('|')?f.split('|').length+' file':'fattura'):''}</div>
+      ${P?`<button class="link" data-mp="${esc(r.id)}" style="padding:2px 0">${P.n} rate da ${eur(P.rata)} · pagate ${pag}/${P.n} ›</button>`:''}</div>${cI&&r[cI.k]!=null?`<div class="num">${eur(r[cI.k])}</div>`:''}${f?ic('file','i s'):''}</div>`}).join('')}`}
+/* manutenzione a rate (dal PC, v0.50.0): stesso piano alla francese del PC */
+function pianoRateT({cap,n,tan,f,da}){cap=r2(cap);n=Math.max(1,Math.round(+n||1));const per=12/(FSTEP[f]||1),i=(+tan||0)/100/per,rata=r2(i?cap*i/(1-Math.pow(1+i,-n)):cap/n),R=[];let res=cap,tI=0;
+  for(let k=0;k<n;k++){const int=r2(res*i);let q=r2(rata-int),rt=rata;if(k===n-1){q=res;rt=r2(res+int)}res=r2(res-q);tI=r2(tI+int);R.push({k:k+1,d:occ({da,f},k),rata:rt,int,cap:q,res:Math.max(0,res)})}
+  return{cap,n,tan:+tan||0,rata,righe:R,totInt:tI,tot:r2(cap+tI),taeg:i?(Math.pow(1+i,per)-1)*100:0}}
+function pianoT(r,cI){const g=r._pg;if(!g||g.mod!=='r'||!cI||!g.da)return null;return pianoRateT({cap:(+r[cI.k]||0)-(g.ant||0),n:g.n,tan:g.tan,f:g.f,da:g.da})}
+/* v0.51.0: le rate possono stare in qualsiasi tabella con un costo (visite, viaggi, garanzie…): stesse regole del PC per trovare il campo del costo */
+const RE_IMP_SPESA=/costo|prezzo|importo|spesa|spese|totale|pagat|ticket|parcella|onorario|tariffa/i,RE_IMP_NO=/al mese|mensil|annu|all'anno|al giorno|\brata\b|rimbors|valore|stima|budget/i;
+function costoColT(X){const C=X.campi||[];return C.find(c=>c.t==='importo'&&RE_IMP_SPESA.test(c.n)&&!RE_IMP_NO.test(c.n))||(C.filter(c=>c.t==='importo').length===1?C.find(c=>c.t==='importo'&&!RE_IMP_NO.test(c.n)):null)}
+function nomeSubT(sid){const M=(G.mod&&G.mod.mods)||[];for(const m of M){const s=(m.sub||[]).find(x=>x.id===sid);if(s)return m.n+' › '+s.n}
+  const E=(G.mod&&G.mod.extra)||{};for(const k in E){const s=(E[k]||[]).find(x=>x.id===sid);if(s)return (k==='garage'?'Garage':k)+' › '+s.n}return ''}
+function rateTutteT(){const L=[];for(const sid in (G.sub||{})){const X=G.sub[sid];if(!X||X.tipo!=='elenco')continue;const cI=costoColT(X);if(!cI)continue;
+    (X.righe||[]).forEach(r=>{const P=pianoT(r,cI);if(P)L.push({sid,X,r,P,cI,res:(P.righe.filter(x=>x.d<=OGGI).pop()||{res:P.cap}).res,pag:P.righe.filter(x=>x.d<=OGGI).length})})}
+  return L.sort((a,b)=>b.res-a.res)}
+const titRigaT=(X,r)=>{const C=X.campi||[],c=C.find(c=>c.t==='testo')||C.find(c=>c.t==='scelta');return c&&r[c.k]?String(r[c.k]):'—'};
+PAGINE.rate=()=>{const L=rateTutteT(),attive=L.filter(o=>o.pag<o.P.n),fin=L.filter(o=>o.pag>=o.P.n),tot=attive.reduce((s,o)=>s+o.res,0),mese=attive.reduce((s,o)=>s+o.P.rata,0);
+  const riga=o=>`<div class="riga click" data-rp="${esc(o.sid)}" data-rr="${esc(o.r.id)}">${ic('cal','i s')}<div class="grow"><div class="ell">${esc(titRigaT(o.X,o.r))}</div><div class="sub">${[nomeSubT(o.sid),o.P.n+' rate'].filter(Boolean).map(esc).join(' · ')} da ${eur(o.P.rata)} · pagate ${o.pag}/${o.P.n}</div></div><div class="num">${eur(o.res)}</div>${ic('right','i s')}</div>`;
+  return{t:'Rate in corso',h:`${attive.length?`<div class="card"><div class="riga"><div class="grow">Debito residuo</div><b>${eur(r2(tot))}</b></div><div class="riga"><div class="grow">Somma delle rate di tutti i piani</div><b>${eur(r2(mese))}</b></div></div>`:''}
+    <div class="card">${attive.map(riga).join('')||'<div class="vuoto">Nessun pagamento a rate in corso. Le rate si impostano dal PC, nel modulo della riga (visita, manutenzione, viaggio…).</div>'}</div>
+    ${fin.length?`<div class="card"><div class="hd">Finite</div>${fin.map(riga).join('')}</div>`:''}`,
+    dopo:()=>document.querySelectorAll('[data-rp]').forEach(el=>el.onclick=()=>foglioPianoT(el.dataset.rr,el.dataset.rp))}};
+function foglioPianoT(id,sid){let X=sid&&G.sub&&G.sub[sid];if(!X){const T=tabGarT().find(o=>/^manutenz/i.test(o.x.n));if(!T)return;X=T.X}
+  const C=X.campi||[],cI=costoColT(X),cL={k:null};const r=(X.righe||[]).find(x=>x.id===id),P=r&&cI&&pianoT(r,cI);if(!P)return;const titolo=titRigaT(X,r);const g=r._pg,pag=P.righe.filter(x=>x.d<=OGGI),res=pag.length?pag[pag.length-1].res:P.cap;
+  foglio('Piano dei pagamenti',`<div class="sub">${esc(titolo)}${sid&&nomeSubT(sid)?' · '+esc(nomeSubT(sid)):''}</div>
+    <div class="card"><div class="riga"><div class="grow">Costo${g.ant?' · anticipo '+eur(g.ant):''}</div><b>${eur(+r[cI.k]||0)}</b></div><div class="riga"><div class="grow">${P.n} rate · TAN ${NF1.format(P.tan)}% · TAEG ${NF1.format(P.taeg)}%</div><b>${eur(P.rata)}</b></div>
+      <div class="riga"><div class="grow">Interessi totali</div><b>${eur(P.totInt)}</b></div><div class="riga"><div class="grow">Debito residuo oggi · pagate ${pag.length}/${P.n}</div><b>${eur(res)}</b></div></div>
+    <div class="card"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr class="sub"><td>N.</td><td>Data</td><td class="num">Rata</td><td class="num">Interessi</td><td class="num">Residuo</td></tr>
+      ${P.righe.map(x=>`<tr style="border-top:1px solid var(--bordo);${x.d<=OGGI?'opacity:.55':''}"><td>${x.k}</td><td>${fDb(x.d)} ${x.d.slice(2,4)}</td><td class="num">${eur(x.rata)}</td><td class="num">${eur(x.int)}</td><td class="num">${eur(x.res)}</td></tr>`).join('')}</table></div>`)}
 function grigliaDocVeicT(v){const lg=docLegatiT(),D=((G.doc&&G.doc.docs)||[]).filter(d=>d.veic===v.id&&!lg.has(d.id)),usati=new Set();
   const card=(tit,L)=>{const u=L.slice().sort((a,b)=>((b.scad||b.agg||'')>(a.scad||a.agg||'')?1:-1))[0];
     if(!u)return `<button class="dcard vuota" data-vfoto="${esc(v.id)}" data-n="${esc(tit)}"><b>${esc(tit)}</b><span class="sub">da aggiungere</span><span class="sub" style="color:var(--pri)">${ic('camera','i s')} Fotografa</span></button>`;

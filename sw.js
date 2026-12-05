@@ -1,6 +1,6 @@
 /* Gestionale sul telefono: tiene l'app nel telefono per aprirla anche senza rete.
    I dati non passano di qui: arrivano da OneDrive e sono salvati dall'app. */
-const CACHE='gestionale-tel-t0.7.0';
+const CACHE='gestionale-tel-t0.9.0';
 const FILE=['./','index.html','manifest.webmanifest','icona-192.png','icona-512.png','https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
