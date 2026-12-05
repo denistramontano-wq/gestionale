@@ -205,7 +205,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.9.0';
+const VER_TEL='t0.10.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -612,7 +612,7 @@ function applicaOp(x,o){
   const sp=x.spese;
   switch(o.k){
     case 'mov':if(sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);break;
-    case 'movMod':{const m=sp&&sp.mov.find(m=>m.id===o.id);if(m){Object.assign(m,o.m);if(m.src&&m.src.startsWith('b:'))m.man=true}break}
+    case 'movMod':{const m=sp&&sp.mov.find(m=>m.id===o.id);if(m){Object.assign(m,o.m);if(m.t!=='t'){delete m.conto2;delete m.imp2}else if(o.m.imp2==null)delete m.imp2;if(m.src&&m.src.startsWith('b:'))m.man=true}break}
     case 'movDel':if(sp){const m=sp.mov.find(m=>m.id===o.id);if(m&&m.src&&m.src.startsWith('b:')){sp.stipDel=sp.stipDel||[];sp.stipDel.push(m.src.slice(2))}sp.mov=sp.mov.filter(m=>m.id!==o.id)}break;
     case 'rif':x.gar=x.gar||{veic:[],rif:[]};if(!x.gar.rif.some(r=>r.id===o.r.id))x.gar.rif.push(o.r);if(o.m&&sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);break;
     case 'giorno':if(x.ore){x.ore.days=x.ore.days||{};if(o.rec)x.ore.days[o.d]=o.rec;else delete x.ore.days[o.d];x.ore._ts=o.ts}break;
@@ -909,7 +909,7 @@ VISTE.spese=()=>{
   const seg=`<div class="seg">${[['cassa','Cassa'],['mov','Movimenti'],['conti','Conti']].map(([k,n])=>`<button class="${UI.speSeg===k?'on':''}" data-seg="${k}">${n}</button>`).join('')}</div>`;
   let h='';
   if(UI.speSeg==='cassa'){const P=prefL(),ym=ymOf(OGGI),a=totMese(ym);
-    h=`<div class="cassa">${P.map(p=>{const c=catDi(p.cat);return `<button class="tasto" data-pref="${esc(p.id)}" style="--c:${esc(colCat(c))}">${esc(p.n)}<span>${p.imp!=null?eur(p.imp):RE_RIF.test((c?c.n:'')+' '+p.n)&&GAR().veic.length?'con km e litri':'importo…'}</span></button>`}).join('')}
+    h=`<div class="cassa">${P.map(p=>{const c=catDi(p.cat);return `<button class="tasto" data-pref="${esc(p.id)}" style="--c:${esc(colCat(c))}">${esc(p.n)}<span>${p.t==='t'?'→ '+esc((contoDi(p.conto2)||{}).n||'')+(p.imp!=null?' · '+eur(p.imp):''):p.imp!=null?eur(p.imp):RE_RIF.test((c?c.n:'')+' '+p.n)&&GAR().veic.length?'con km e litri':'importo…'}</span></button>`}).join('')}
       <button class="tasto" data-pref="" style="--c:var(--bordo)">Altro<span>movimento libero</span></button></div>
       <div class="kpis"><div class="kpi" style="--k:var(--spe)"><div class="lab">Uscite di ${MESI[+ym.slice(5)-1]}</div><div class="val">${eur(a.u)}</div></div><div class="kpi" style="--k:var(--spe)"><div class="lab">Entrate</div><div class="val">${eur(a.e)}</div></div></div>
       <div class="card"><div class="hd">Oggi</div>${SP().mov.filter(m=>m.d===OGGI).map(rigaMov).join('')||'<div class="vuoto">Nessuna spesa oggi.</div>'}</div>`}
@@ -936,36 +936,56 @@ function riallinea(id){const c=contoDi(id);if(!c)return;const v=foglio('Rialline
 function usaPref(p){if(!p)return;const c=catDi(p.cat);
   if(p.t!=='e'&&GAR().veic.length&&RE_RIF.test((c?c.n:'')+' '+(p.n||''))){formRif({imp:p.imp});return}
   let s=p.imp!=null?String(p.imp).replace('.',','):'';
-  const v=foglio(esc(p.n),`<div class="sub">${esc(p.note||'')}${c?' · '+esc(nomeCat(c)):''}${p.t==='e'?' · entrata':''}</div><div class="display" id="k-disp"></div>
+  const tr=p.t==='t';
+  const v=foglio(esc(p.n),`<div class="sub">${esc(p.note||'')}${c&&!tr?' · '+esc(nomeCat(c)):''}${p.t==='e'?' · entrata':tr?' · trasferimento tra conti':''}</div><div class="display" id="k-disp"></div>
     <div class="tastierino">${['7','8','9','4','5','6','1','2','3',',','0','⌫'].map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
-    <div class="campi"><label class="cmp">Data<input class="campo" type="date" id="k-d" value="${OGGI}"></label><label class="cmp">Conto<select class="campo" id="k-c">${optConti(p.conto||contoPred())}</select></label></div><div class="errore" id="k-err"></div>`,
+    <div class="campi"><label class="cmp">Data<input class="campo" type="date" id="k-d" value="${OGGI}"></label><label class="cmp">${tr?'Dal conto':'Conto'}<select class="campo" id="k-c">${optConti(p.conto||contoPred())}</select></label>
+      ${tr?`<label class="cmp">Verso il conto<select class="campo" id="k-c2">${optConti(p.conto2)}</select></label><label class="cmp" id="k-r2l">Ricevuto<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="k-r2"></label>`:''}</div><div class="errore" id="k-err"></div>`,
     `<button class="btn" id="k-ok">${ic('check','i s')}Registra</button>`);
+  const diffVal=()=>tr&&valC(v.querySelector('#k-c').value)!==valC(v.querySelector('#k-c2').value);
+  if(tr){const a=()=>{const l=v.querySelector('#k-r2l');l.style.display=diffVal()?'':'none';l.firstChild.textContent='Ricevuto ('+valC(v.querySelector('#k-c2').value)+')'};v.querySelector('#k-c').onchange=a;v.querySelector('#k-c2').onchange=a;a()}
   const disp=()=>{v.querySelector('#k-disp').textContent=(s||'0')+' €'};disp();
   v.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==='⌫')s=s.slice(0,-1);else if(k===','){if(!s.includes(','))s=(s||'0')+','}else{if(/,\d\d$/.test(s))return;s=(s==='0'?'':s)+k}disp()});
   v.querySelector('#k-ok').onclick=()=>{const imp=r2(+s.replace(',','.'));if(!(imp>0)){v.querySelector('#k-err').textContent='Scrivi l\'importo';return}const conto=v.querySelector('#k-c').value;lsSet('tel-conto',conto);
-    const m={id:nid('mv'),d:v.querySelector('#k-d').value||OGGI,t:p.t||'u',imp,conto,cat:p.cat||'',note:p.note||p.n,src:'gestionale'};v.remove();aggiungiOp({k:'mov',m},'Registrato: '+(p.note||p.n)+' '+eur(imp))}}
+    const m={id:nid('mv'),d:v.querySelector('#k-d').value||OGGI,t:p.t||'u',imp,conto,cat:tr?'':p.cat||'',note:p.note||p.n,src:'gestionale'};
+    if(tr){m.conto2=v.querySelector('#k-c2').value;if(m.conto2===conto){v.querySelector('#k-err').textContent='Scegli un conto di arrivo diverso';return}
+      if(diffVal()){const r=r2(+v.querySelector('#k-r2').value);if(!(r>0)){v.querySelector('#k-err').textContent='Scrivi quanto è arrivato sul conto di arrivo';return}m.imp2=r}}
+    v.remove();aggiungiOp({k:'mov',m},'Registrato: '+(p.note||p.n)+' '+eur(imp))}}
 /* movimento libero o modifica di uno esistente */
-function formMov(m){const tipo=m?m.t:'u',cats=t=>'<option value="">—</option>'+SP().cat.filter(c=>c.t===t).map(c=>`<option value="${esc(c.id)}" ${m&&m.cat===c.id?'selected':''}>${esc(nomeCat(c))}</option>`).join('');
+/* t0.10.0: anche il trasferimento tra conti (tra valute diverse chiede quanto arriva sul conto di arrivo) */
+function formMov(m,t0){const tipo=m?m.t:t0||'u',cats=t=>'<option value="">—</option>'+SP().cat.filter(c=>c.t===t).map(c=>`<option value="${esc(c.id)}" ${m&&m.cat===c.id?'selected':''}>${esc(nomeCat(c))}</option>`).join('');
+  const altro=c=>(SP().conti.find(x=>x.id!==c)||{}).id;
   const v=foglio(m?'Modifica movimento':'Nuovo movimento',`<div class="campi">
-    <label class="cmp">Tipo<select class="campo" id="m-t"><option value="u" ${tipo==='u'?'selected':''}>Uscita</option><option value="e" ${tipo==='e'?'selected':''}>Entrata</option></select></label>
+    <label class="cmp">Tipo<select class="campo" id="m-t"><option value="u" ${tipo==='u'?'selected':''}>Uscita</option><option value="e" ${tipo==='e'?'selected':''}>Entrata</option><option value="t" ${tipo==='t'?'selected':''}>Trasferimento</option></select></label>
     <label class="cmp">Data<input class="campo" type="date" id="m-d" value="${m?m.d:OGGI}"></label>
     <label class="cmp">Importo<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="m-imp" value="${m?m.imp:''}"></label>
-    <label class="cmp">Conto<select class="campo" id="m-c">${optConti(m?m.conto:contoPred())}</select></label>
-    <label class="cmp pieno">Categoria<select class="campo" id="m-cat">${cats(tipo)}</select></label>
+    <label class="cmp" id="m-cl">Conto<select class="campo" id="m-c">${optConti(m?m.conto:contoPred())}</select></label>
+    <label class="cmp" id="m-c2l">Verso il conto<select class="campo" id="m-c2">${optConti(m&&m.conto2||altro(m?m.conto:contoPred()))}</select></label>
+    <label class="cmp" id="m-r2l">Ricevuto<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="m-r2" value="${m&&m.imp2!=null?m.imp2:''}"></label>
+    <label class="cmp pieno" id="m-catl">Categoria<select class="campo" id="m-cat">${cats(tipo==='e'?'e':'u')}</select></label>
     <label class="cmp pieno">Descrizione<input class="campo" id="m-n" value="${esc(m?m.note:'')}"></label></div><div class="errore" id="m-err"></div>`,
     `${m?`<button class="btn rosso" id="m-del">Elimina</button>`:''}<button class="btn" id="m-ok">${ic('check','i s')}Salva</button>`);
-  const q=id=>v.querySelector('#'+id);q('m-t').onchange=()=>{q('m-cat').innerHTML=cats(q('m-t').value)};
+  const q=id=>v.querySelector('#'+id),diffVal=()=>q('m-t').value==='t'&&valC(q('m-c').value)!==valC(q('m-c2').value);
+  const vis=()=>{const tr=q('m-t').value==='t';q('m-c2l').style.display=tr?'':'none';q('m-catl').style.display=tr?'none':'';q('m-cl').firstChild.textContent=tr?'Dal conto':'Conto';
+    q('m-r2l').style.display=diffVal()?'':'none';q('m-r2l').firstChild.textContent='Ricevuto ('+valC(q('m-c2').value)+')'};
+  q('m-t').onchange=()=>{q('m-cat').innerHTML=cats(q('m-t').value==='e'?'e':'u');vis()};q('m-c').onchange=vis;q('m-c2').onchange=vis;vis();
   if(m)q('m-del').onclick=()=>{if(!confirm('Eliminare questo movimento?'))return;v.remove();aggiungiOp({k:'movDel',id:m.id},'Movimento eliminato')};
-  q('m-ok').onclick=()=>{const imp=r2(q('m-imp').value);if(!(imp>0)){q('m-err').textContent='Scrivi l\'importo';return}
-    const x={t:q('m-t').value,d:q('m-d').value||OGGI,imp,conto:q('m-c').value,cat:q('m-cat').value,note:q('m-n').value.trim()};lsSet('tel-conto',x.conto);v.remove();
+  q('m-ok').onclick=()=>{const imp=r2(q('m-imp').value);if(!(imp>0)){q('m-err').textContent='Scrivi l\'importo';return}const t=q('m-t').value;
+    const x={t,d:q('m-d').value||OGGI,imp,conto:q('m-c').value,cat:t==='t'?'':q('m-cat').value,note:q('m-n').value.trim()};
+    if(t==='t'){x.conto2=q('m-c2').value;if(x.conto2===x.conto){q('m-err').textContent='Scegli un conto di arrivo diverso';return}
+      if(diffVal()){const r=r2(q('m-r2').value);if(!(r>0)){q('m-err').textContent='Scrivi quanto è arrivato sul conto di arrivo';return}x.imp2=r}
+      if(!x.note)x.note='Trasferimento';}
+    lsSet('tel-conto',x.conto);v.remove();
     if(m)aggiungiOp({k:'movMod',id:m.id,m:x},'Movimento modificato');else aggiungiOp({k:'mov',m:{id:nid('mv'),...x,src:'gestionale'}},'Movimento registrato')}}
 /* dettaglio di un movimento: quelli speciali (stipendio, ricorrenti, rifornimenti) si cambiano sul PC */
 function schedaMov(id){const m=SP().mov.find(x=>x.id===id);if(!m)return;
-  const speciale=m.t==='t'||m.ric||(m.src||'').startsWith('rif:')||(m.src||'').startsWith('b:')||m.imp2!=null;
+  /* t0.9.1: anche le uscite dei moduli (righe, anticipi, versamenti al fondo) si cambiano dal PC, che tiene allineato il modulo */
+  const s=m.src||'',modulo=s.startsWith('man:')||s.startsWith('manant:')||s.startsWith('fondo:');
+  const speciale=m.ric||s.startsWith('rif:')||s.startsWith('b:')||modulo;
   if(!speciale){formMov(m);return}const c=catDi(m.cat);
   foglio(esc(m.note||'Movimento'),`<div class="card"><div class="riga"><div class="grow">Importo</div><b>${fv(m.imp,valC(m.conto))}</b></div><div class="riga"><div class="grow">Data</div>${fD(m.d)}</div>
     <div class="riga"><div class="grow">Conto</div>${esc((contoDi(m.conto)||{}).n||'')}${m.conto2?' → '+esc((contoDi(m.conto2)||{}).n||''):''}</div><div class="riga"><div class="grow">Categoria</div>${esc(nomeCat(c)||'—')}</div></div>
-    <div class="sub">${m.t==='t'?'Trasferimento tra conti':m.ric?'Creato da una spesa ricorrente':(m.src||'').startsWith('rif:')?'Creato da un rifornimento del Garage':'Stipendio automatico dalla busta paga'}: si modifica dal PC.</div>`)}
+    <div class="sub">${m.ric?'Creato da una spesa ricorrente':s.startsWith('rif:')?'Creato da un rifornimento del Garage':s.startsWith('fondo:')?'Creato da un versamento al fondo pensione':modulo?'Creato da una riga di un modulo (visita, manutenzione…)':'Stipendio automatico dalla busta paga'}: si modifica dal PC.</div>`)}
 
 /* ---------- Rifornimento ---------- */
 function formRif(pre){pre=pre||{};const V=GAR().veic;if(!V.length){toast('Aggiungi i veicoli nel Garage dal PC');return}
@@ -996,13 +1016,13 @@ function formRif(pre){pre=pre||{};const V=GAR().veic;if(!V.length){toast('Aggiun
 
 /* ---------- menu + ---------- */
 function menuPiu(){const v=foglio('Aggiungi',`<div class="card">
-    ${SP()?`<div class="riga click" data-a="spesa">${ic('receipt')}<div class="grow">Spesa veloce<div class="sub">dai tasti della cassa</div></div></div><div class="riga click" data-a="mov">${ic('list')}<div class="grow">Movimento<div class="sub">uscita o entrata libera</div></div></div>`:''}
+    ${SP()?`<div class="riga click" data-a="spesa">${ic('receipt')}<div class="grow">Spesa veloce<div class="sub">dai tasti della cassa</div></div></div><div class="riga click" data-a="mov">${ic('list')}<div class="grow">Movimento<div class="sub">uscita o entrata libera</div></div></div>${SP().conti.length>1?`<div class="riga click" data-a="tras">${ic('wallet')}<div class="grow">Trasferimento<div class="sub">soldi da un conto all'altro</div></div></div>`:''}`:''}
     ${GAR().veic.length?`<div class="riga click" data-a="rif">${ic('fuel')}<div class="grow">Rifornimento<div class="sub">km, prezzo al litro, importo</div></div></div>`:''}
     ${G.ore?`<div class="riga click" data-a="giorno">${ic('clock')}<div class="grow">Giorno di lavoro<div class="sub">oggi: straordinario, permesso, nota</div></div></div>`:''}
     ${SP()?`<div class="riga click" data-a="scontrino">${ic('camera')}<div class="grow">Ricevuta per il 730<div class="sub">fotografa lo scontrino o la fattura</div></div></div>`:''}
     <div class="riga click" data-a="todo">${ic('kanban')}<div class="grow">Cosa da fare<div class="sub">nella lista «Subito»</div></div></div></div>`);
   v.querySelectorAll('[data-a]').forEach(el=>el.onclick=()=>{v.remove();const a=el.dataset.a;
-    if(a==='spesa'){UI.speSeg='cassa';vai('spese')}else if(a==='mov')formMov(null);else if(a==='rif')formRif();else if(a==='giorno')modificaGiorno(OGGI);else if(a==='todo')nuovaTodo();else if(a==='scontrino')formRicevuta()})}
+    if(a==='spesa'){UI.speSeg='cassa';vai('spese')}else if(a==='mov')formMov(null);else if(a==='tras')formMov(null,'t');else if(a==='rif')formRif();else if(a==='giorno')modificaGiorno(OGGI);else if(a==='todo')nuovaTodo();else if(a==='scontrino')formRicevuta()})}
 
 /* ---------- Tasse e 730 (stesse regole del PC) ---------- */
 const TIPI_DETR=[['san','Spese sanitarie',{fr:129.11}],['vet','Spese veterinarie',{fr:129.11,max:550}],['ass','Assicurazioni vita e infortuni',{max:530}],['istr','Istruzione',{}],
