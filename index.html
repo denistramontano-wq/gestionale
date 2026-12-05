@@ -182,6 +182,8 @@
   <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3v2a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/></symbol>
   <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
 </svg>
 
 <header class="barra"><button class="icob" id="indietro" hidden aria-label="Indietro"><svg class="i"><use href="#left"/></svg></button><h1 id="titolo">Gestionale</h1><span class="sub" id="sottotitolo"></span>
@@ -203,7 +205,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.4.6';
+const VER_TEL='t0.7.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -659,14 +661,83 @@ let PROVA_DATI=null;
 async function scarica(){const c=cfg();if(PROVA){const x=PROVA_DATI?clona(PROVA_DATI):await (await fetch('/Gestionale/gestionale.json',{cache:'no-store'})).json();return{x,etag:'prova'}}
   const r=await graph(`/me/drive/items/${c.itemId}?select=id,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl`);if(!r.ok)throw new Error('lettura '+r.status);
   const m=await r.json(),f=await fetch(m['@microsoft.graph.downloadUrl'],{cache:'no-store'});if(!f.ok)throw new Error('download '+f.status);return{x:await f.json(),etag:m.eTag}}
-async function carica(x,etag){if(PROVA){PROVA_DATI=clona(x);return{ok:true,etag:'prova'}}const c=cfg();
-  const r=await graph(`/me/drive/items/${c.itemId}/content`,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify(x,null,1)});
+async function carica(x,etag){x=await chiudiDati(x);if(PROVA){PROVA_DATI=clona(x);return{ok:true,etag:'prova'}}const c=cfg();
+  const r=await graph(`/me/drive/items/${c.itemId}/content`,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':etag},body:CHEAD?JSON.stringify(x):JSON.stringify(x,null,1)});
   if(r.status===412)return{ok:false,cambiato:true};if(!r.ok)throw new Error('salvataggio '+r.status);return{ok:true,etag:(await r.json()).eTag}}
+/* ---------- cifratura (t0.6.0) ----------
+   Se sul PC è attiva (Impostazioni › Sicurezza), gestionale.json è cifrato con AES-256: {gestCif,alg,it,salt,wpw,rec,iv,ct,_ts,_da}.
+   La password si scrive una volta sola: la chiave dei dati resta nel telefono (IndexedDB, non esportabile) e la password non viene salvata.
+   Anche la copia dei dati tenuta nel telefono per usarlo senza rete è cifrata. */
+let CHEAD=null,CKEY=null,BLOCCO=null;
+const isCif=x=>!!(x&&typeof x==='object'&&x.gestCif&&x.ct);
+function b64(u){u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function kekDa(segreto,salt,it){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(segreto),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(salt),iterations:it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['unwrapKey'])}
+const apriDek=(w,kek)=>crypto.subtle.unwrapKey('raw',unb64(w.ct),kek,{name:'AES-GCM',iv:unb64(w.iv)},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const normCodice=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+/* dati letti (dal file o dalla copia nel telefono) → oggetto in chiaro; se servono password o chiave nuova: errore «bloccato» */
+async function apriDati(x){if(!isCif(x)){CHEAD=null;return x}
+  CHEAD={gestCif:1,alg:x.alg||'AES-GCM',it:x.it,salt:x.salt,wpw:x.wpw,rec:x.rec};
+  if(!CKEY)CKEY=await idbGet('cif-key');
+  if(!CKEY)throw Object.assign(new Error('dati cifrati'),{bloccato:true});
+  try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(x.iv)},CKEY,unb64(x.ct))))}
+  catch(e){CKEY=null;await idbSet('cif-key',null);throw Object.assign(new Error('chiave cambiata'),{bloccato:true,errata:true})}}
+/* oggetto in chiaro → da scrivere: cifrato se il file letto l'ultima volta era cifrato */
+async function chiudiDati(x){if(!CHEAD||!x)return x;if(!CKEY)throw new Error('dati cifrati senza chiave');const iv=crypto.getRandomValues(new Uint8Array(12));
+  return{...CHEAD,iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},CKEY,new TextEncoder().encode(JSON.stringify(x)))),_ts:x._ts||0,_da:x._da||''}}
+function bloccaT(e){BLOCCO={errata:!!(e&&e.errata),rec:false};RAW=null;G=null;statoSync('warn','Dati cifrati: scrivi la password');render()}
+function vistaBloccoT(){const rec=BLOCCO.rec;
+  return{t:'Dati cifrati',h:`<div class="benv"><h2>${ic('lock','i')} Dati cifrati</h2>
+    ${BLOCCO.errata?'<p class="sub">La cifratura è stata rifatta sul PC: la chiave salvata qui non apre più i dati.</p>':''}
+    <p class="sub">${rec?'Scrivi il codice di recupero stampato quando hai attivato la cifratura sul PC.':'Sul PC i dati del Gestionale sono cifrati. Scrivi la password: il telefono la chiede solo questa volta.'}</p>
+    ${CHEAD?(rec?`<label class="cmp">Codice di recupero<input class="campo" id="bl-cod" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>`
+      :`<label class="cmp">Password<input class="campo" type="password" id="bl-pw" autocomplete="current-password"></label>`)
+      +`<button class="btn" id="bl-ok">Apri</button><button class="link" id="bl-rec">${rec?'Ho la password':'Ho dimenticato la password'}</button><div class="errore" id="bl-err"></div>`
+      :'<p class="sub">Collegati alla rete per leggere i dati da OneDrive.</p>'}</div>`,
+    dopo:()=>{if(!CHEAD)return;const campo=$(rec?'bl-cod':'bl-pw');
+      const vai=async()=>{const b=$('bl-ok'),e=$('bl-err');b.disabled=true;e.textContent='Controllo…';
+        try{let k;
+          if(rec){try{k=await apriDek(CHEAD.rec,await kekDa(normCodice(campo.value),CHEAD.rec.salt,CHEAD.rec.it))}catch(x){throw new Error('Codice di recupero sbagliato')}}
+          else{try{k=await apriDek(CHEAD.wpw,await kekDa(campo.value,CHEAD.salt,CHEAD.it))}catch(x){throw new Error('Password sbagliata')}}
+          CKEY=k;await idbSet('cif-key',k);BLOCCO=null;render();toast(rec?'Dati aperti. Cambia la password dal PC (Impostazioni › Sicurezza).':'Dati aperti');
+          const c=await idbGet('dati');if(c&&isCif(c.raw)){try{RAW=await apriDati(c.raw);ETAG=c.etag;ricostruisci();render()}catch(x){}}
+          sincronizza()}
+        catch(x){b.disabled=false;e.textContent=x.message}};
+      $('bl-ok').onclick=vai;campo.onkeydown=ev=>{if(ev.key==='Enter')vai()};$('bl-rec').onclick=()=>{BLOCCO.rec=!BLOCCO.rec;render()}}}}
+
 /* file di un documento o di una busta: stanno nella cartella dei dati, accanto a gestionale.json */
-async function apriFile(rel){if(!rel){toast('Per questa voce non c\'è un file');return}if(PROVA){toast('Nella prova i file non si aprono: '+rel);return}
+/* file cifrati (t0.7.0): «GCIF1\n» + iv (12 byte) + dati cifrati con la chiave di gestionale.json; il nome resta quello di prima */
+const MAGIA_F=new TextEncoder().encode('GCIF1\n');
+const eCifratoF=u=>u.length>=MAGIA_F.length+12&&MAGIA_F.every((b,i)=>u[i]===b);
+const TIPI_F={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+const tipoFile=n=>TIPI_F[String(n||'').split('.').pop().toLowerCase()]||'application/octet-stream';
+async function cifraBlob(blob){if(!CHEAD)return blob;if(!CKEY)throw new Error('dati cifrati: scrivi prima la password');const u=new Uint8Array(await blob.arrayBuffer());if(eCifratoF(u))return blob;
+  const iv=crypto.getRandomValues(new Uint8Array(12));return new Blob([MAGIA_F,iv,new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},CKEY,u))],{type:'application/octet-stream'})}
+async function decifraBlob(blob,nome){const u=new Uint8Array(await blob.arrayBuffer());if(!eCifratoF(u))return{blob,cif:false};
+  if(!CKEY)throw new Error('File cifrato: scrivi prima la password');const m=MAGIA_F.length;
+  try{return{blob:new Blob([await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(m,m+12)},CKEY,u.subarray(m+12))],{type:tipoFile(nome)}),cif:true}}catch(e){throw new Error('Il file è cifrato con un\'altra chiave')}}
+/* file decifrato: le foto le mostro qui, gli altri (PDF) con «Apri» o «Apri con…» (un file decifrato non si può passare al browser come un indirizzo di OneDrive) */
+function mostraBlob(blob,nome){const url=URL.createObjectURL(blob),img=/^image\//.test(blob.type)&&!/hei[cf]/.test(blob.type),file=new File([blob],nome,{type:blob.type});
+  const puoCond=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  const v=foglio(esc(nome),`${img?`<img src="${url}" style="max-width:100%;border-radius:8px;display:block;margin:0 auto">`:`<div class="sub">${ic('lock','i s')} File cifrato, aperto qui sul telefono.</div>`}`,
+    `<a class="btn${img?' sec':''}" href="${url}" download="${esc(nome)}" target="_blank">${img?'Salva':'Apri'}</a>${puoCond?`<button class="btn sec" id="mb-cond">Apri con…</button>`:''}`);
+  const b=v.querySelector('#mb-cond');if(b)b.onclick=()=>navigator.share({files:[file],title:nome}).catch(()=>{});
+  setTimeout(()=>URL.revokeObjectURL(url),10*60000)}
+let PROVA_FILE={};
+async function apriFile(rel){if(!rel){toast('Per questa voce non c\'è un file');return}
+  const nomeVis=String(rel).split('/').pop().replace(/^dc[0-9a-z]+(~[0-9a-z]+)?-/,'');
+  /* foto non ancora caricata su OneDrive: la apro dal telefono */
+  {const nome=String(rel).replace(/^documenti\//,'');if(codaFile().includes(nome)){const x=await idbGet('file:'+nome);if(x&&x.blob){try{const d=await decifraBlob(x.blob,nome);if(d.cif)mostraBlob(d.blob,nomeVis);else window.open(URL.createObjectURL(d.blob),'_blank')}catch(e){toast(e.message)}return}}}
+  if(PROVA){const b=PROVA_FILE[rel];if(!b){toast('Nella prova i file non si aprono: '+rel);return}try{const d=await decifraBlob(b,rel);mostraBlob(d.blob,nomeVis)}catch(e){toast(e.message)}return}
   const w=window.open('','_blank');try{const c=cfg(),p=rel.split('/').map(encodeURIComponent).join('/');
-    const r=await graph(`/me/drive/items/${c.parentId}:/${p}?select=@microsoft.graph.downloadUrl,webUrl`);if(!r.ok)throw new Error(r.status);const m=await r.json();
-    if(w)w.location=m['@microsoft.graph.downloadUrl']||m.webUrl;else location.href=m['@microsoft.graph.downloadUrl']}
+    const r=await graph(`/me/drive/items/${c.parentId}:/${p}?select=@microsoft.graph.downloadUrl,webUrl`);if(!r.ok)throw new Error(r.status);const m=await r.json(),url=m['@microsoft.graph.downloadUrl'];
+    /* guardo i primi byte: se il file è in chiaro lo apro come prima, se è cifrato lo scarico e lo decifro qui */
+    let cif=false,tutto=null;if(url){try{const t=await fetch(url,{headers:{Range:'bytes=0-17'}});cif=eCifratoF(new Uint8Array(await t.arrayBuffer()))}
+      catch(e){try{const f=await fetch(url);if(f.ok){tutto=await f.blob();cif=eCifratoF(new Uint8Array(await tutto.slice(0,18).arrayBuffer()))}}catch(x){}}}
+    if(!cif){if(w)w.location=url||m.webUrl;else location.href=url;return}
+    if(w)w.close();if(!tutto){toast('Apro il file cifrato…');const f=await fetch(url);if(!f.ok)throw new Error('download '+f.status);tutto=await f.blob()}
+    try{const d=await decifraBlob(tutto,nomeVis);mostraBlob(d.blob,nomeVis)}catch(e){toast(e.message)}}
   catch(e){if(w)w.close();toast('File non trovato in OneDrive: '+rel)}}
 
 /* ---------- sincronizzazione ---------- */
@@ -675,17 +746,21 @@ function statoSync(liv,testo){const el=$('stato-sync');if(el){el.className='sync
 let SYNC={liv:'warn',testo:'Non ancora sincronizzato'};
 function programmaSync(ms){clearTimeout(syncT);syncT=setTimeout(sincronizza,ms)}
 async function sincronizza(){if(syncInCorso)return;const c=cfg();if(!PROVA&&(!ACCOUNT||!c.itemId))return;
-  if(!navigator.onLine){statoSync('warn',OPS.length?OPS.length+' modifiche da salvare: senza rete, partono quando torna':'Senza rete: dati dell\'ultima sincronizzazione');return}
+  const nf=codaFile().length,foto=nf?(nf===1?'1 foto':nf+' foto'):'';
+  if(!navigator.onLine){statoSync('warn',OPS.length||nf?[OPS.length?OPS.length+' modifiche':'',foto].filter(Boolean).join(' e ')+' da salvare: senza rete, partono quando torna':'Senza rete: dati dell\'ultima sincronizzazione');return}
   syncInCorso=true;statoSync('warn','Sincronizzo con OneDrive…');animaSync('gira');
+  /* prima le foto rimaste nel telefono: se non partono riprovo la volta dopo, intanto salvo lo stesso i dati */
+  let errFoto='';if(nf)try{await inviaCodaFile()}catch(e){errFoto=e.message;console.warn('Foto in coda',e)}
   try{for(let i=0;i<4;i++){
-      const d=await scarica();RAW=d.x;ETAG=d.etag;
+      const d=await scarica();RAW=await apriDati(d.x);ETAG=d.etag;
       if(!OPS.length)break;
       const x=clona(RAW);const fatte=OPS.slice();fatte.forEach(o=>applicaOp(x,o));x._ts=Date.now();x._da='telefono';
       const r=await carica(x,ETAG);if(r.ok){RAW=x;ETAG=r.etag;OPS=OPS.filter(o=>!fatte.includes(o));salvaOps();break}
       /* il file è cambiato (salvato dal PC) mentre salvavo: riparto dall'ultima versione */}
-    await idbSet('dati',{raw:RAW,etag:ETAG});ultimaSync=Date.now();lsSet('tel-ultima',String(ultimaSync));
-    ricostruisci();render();statoSync(OPS.length?'warn':'ok',OPS.length?OPS.length+' modifiche ancora da salvare':'Sincronizzato con OneDrive alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));animaSync('fatto')}
-  catch(e){console.error(e);animaSync('errato');statoSync('err',e.message==='accesso'?'Serve di nuovo l\'accesso a Microsoft':'Sincronizzazione non riuscita ('+e.message+')'+(OPS.length?': '+OPS.length+' modifiche in attesa':''))}
+    await idbSet('dati',{raw:await chiudiDati(RAW),etag:ETAG});ultimaSync=Date.now();lsSet('tel-ultima',String(ultimaSync));
+    const nf2=codaFile().length;
+    ricostruisci();render();statoSync(OPS.length||nf2?'warn':'ok',OPS.length?OPS.length+' modifiche ancora da salvare':nf2?(nf2===1?'1 foto':nf2+' foto')+' ancora da caricare'+(errFoto?' ('+errFoto+')':''):'Sincronizzato con OneDrive alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));animaSync('fatto')}
+  catch(e){if(e.bloccato){animaSync('errato');bloccaT(e);return}console.error(e);animaSync('errato');statoSync('err',e.message==='accesso'?'Serve di nuovo l\'accesso a Microsoft':'Sincronizzazione non riuscita ('+e.message+')'+(OPS.length?': '+OPS.length+' modifiche in attesa':''))}
   finally{syncInCorso=false}}
 /* tasto «aggiorna dati» animato: gira mentre sincronizza, poi un attimo verde (fatto) o rosso (non riuscito) */
 let animaT=null;
@@ -719,8 +794,9 @@ $('b-sync').onclick=()=>{if(!cfg().itemId&&!PROVA){render();return}sincronizza()
 function render(){
   document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));
   const v=$('vista');let r;
-  const benv=!PROVA&&(!cfg().clientId||!ACCOUNT||!cfg().itemId);$('tabs').hidden=benv;$('b-sync').hidden=benv;
+  const benv=!PROVA&&(!cfg().clientId||!ACCOUNT||!cfg().itemId);$('tabs').hidden=benv||!!BLOCCO;$('b-sync').hidden=benv||!!BLOCCO;
   if(benv)r=vistaBenvenuto();
+  else if(BLOCCO)r=vistaBloccoT();
   else if(!G)r={t:'Gestionale',h:`<div class="sync warn" id="stato-sync">${ic('cloud','i s')}Carico i dati da OneDrive…</div>`};
   else r=PAG?PAGINE[PAG]():VISTE[TAB]();
   $('titolo').textContent=r.t;$('sottotitolo').textContent=r.st||'';$('indietro').hidden=!PAG;
@@ -989,9 +1065,22 @@ function chiaveInv(){const pv=invProvT(),v=foglio('Quotazioni in tempo reale',`<
 const fpxT=(x,v)=>x==null?'—':new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:4}).format(x)+' '+(v&&v!=='EUR'?v:'€');
 const fpctT=x=>x==null||isNaN(x)?'':(x>0?'+':x<0?'−':'')+NF.format(Math.abs(x))+'%';
 function pacDaSegnareT(){const L=[];((INVT().pac)||[]).forEach(p=>{if(p.off||!p.da)return;let ym=p.da.slice(0,7);for(let g=0;g<240&&ym<=OGGI.slice(0,7);g++,ym=ymAdd(ym,1))(p.giorni||[2]).forEach(gg=>{const[y,m]=ym.split('-').map(Number),d=ym+'-'+pad(Math.min(gg,new Date(y,m,0).getDate()));if(d>=p.da&&d<=OGGI&&d>=dAdd(OGGI,-120)&&(!p.a||d<=p.a)&&!INVT().op.some(o=>o.tit===p.tit&&o.t==='acq'&&Math.abs(giorniTra(o.d,d))<=5))L.push({p,d})})});return L.sort((a,b)=>a.d<b.d?-1:1)}
-PAGINE.inv=()=>{const P=portafoglioT(),irr=xirrT(P),agg=+lsGet('tel-inv-agg','0'),DS=pacDaSegnareT();
+/* conto collegato (come sul PC dalla v0.46.0): il conto di Spese che è l'investimento, es. Trade Republic.
+   Valore = saldo del conto; versato = quanto avevi messo fino al giorno d + i trasferimenti verso il conto dopo d */
+const RE_CONTO_INV=/trade ?republic|scalable|directa|degiro|fineco|moneyfarm|etoro|interactive brokers|broker|investiment/i;
+function contoInvT(){if(!G||!G.inv||!SP())return null;let k=G.inv.conto;if(k===undefined){const c=SP().conti.find(c=>RE_CONTO_INV.test(c.n));k=c?{id:c.id,vers:c.base?+c.base.imp:+c.s0||0,d:c.base?c.base.d:''}:null}return k&&contoDi(k.id)?k:null}
+function statoContoInvT(){const k=contoInvT();if(!k)return null;const c=contoDi(k.id),val=saldo(c.id,OGGI);let vers=+k.vers||0;const M=[];
+  SP().mov.forEach(m=>{if(m.t!=='t'||(k.d&&m.d<=k.d))return;const x=deltaConto(m,c.id);if(x){vers+=x;M.push({...m,x})}});vers=r2(vers);return{c,k,val,vers,gl:r2(val-vers),M:M.sort((a,b)=>a.d<b.d?1:-1)}}
+function cardContoInvT(S){const{c,val,vers,gl,M}=S;
+  return `<div class="kpis"><div class="kpi" style="--k:#0369A1"><div class="lab">${esc(c.n)}</div><div class="val">${fv(val,c.val)}</div><div class="d">${c.base?'saldo al '+fDb(c.base.d):'saldo del conto'}</div></div>
+    <div class="kpi" style="--k:#0369A1"><div class="lab">Guadagno</div><div class="val ${gl>=0?'su':'giu'}">${gl>=0?'+':'−'}${fv(Math.abs(gl),c.val)}</div><div class="d">${vers>0?fpctT(gl/vers*100)+' su '+fv(vers,c.val)+' versati':'&nbsp;'}</div></div></div>
+    <div class="card"><div class="riga"><div class="grow">Valore del conto<div class="sub">Quando cambia scrivi quello che vedi nell'app</div></div><button class="btn pic" id="iv-val">Aggiorna il valore</button></div>
+      ${M.slice(0,6).map(m=>`<div class="riga"><div class="grow">${m.x>0?'Versamento':'Prelievo'}<div class="sub">${fDb(m.d)}${m.note?' · '+esc(m.note):''}</div></div><div class="num ${m.x>0?'su':'giu'}">${m.x>0?'+':'−'}${fv(Math.abs(m.x),c.val)}</div></div>`).join('')}</div>`}
+PAGINE.inv=()=>{const P=portafoglioT(),irr=xirrT(P),agg=+lsGet('tel-inv-agg','0'),DS=pacDaSegnareT(),SC=statoContoInvT();
+  if(SC&&!INVT().op.length)return{t:'Investimenti',st:esc(SC.c.n),h:cardContoInvT(SC)+'<div class="sub">I soldi che trasferisci sul conto (in Spese) sono i versamenti; la differenza con il valore è il guadagno. Stime, non consulenza finanziaria.</div>',
+    dopo:()=>{$('iv-val').onclick=()=>riallinea(SC.c.id)}};
   if(!INVT().titoli.length)return{t:'Investimenti',h:'<div class="vuoto">I titoli si aggiungono dal PC, in Investimenti › Titolo. Qui vedi il portafoglio e segni acquisti e vendite.</div>'};
-  return{t:'Investimenti',st:invAggT?'aggiorno…':agg?'prezzi delle '+new Date(agg).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'',h:`
+  return{t:'Investimenti',st:invAggT?'aggiorno…':agg?'prezzi delle '+new Date(agg).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'',h:`${SC?cardContoInvT(SC)+'<div class="sub">Qui sotto i titoli che hai dentro il conto: non si sommano al suo valore.</div>':''}
     <div class="kpis"><div class="kpi" style="--k:#0369A1"><div class="lab">Valore</div><div class="val">${eur(P.V)}</div><div class="d ${P.oggi>=0?'su':'giu'}">${P.oggi?'oggi '+(P.oggi>0?'+':'−')+eur(Math.abs(P.oggi)):'&nbsp;'}</div></div>
       <div class="kpi" style="--k:#0369A1"><div class="lab">Guadagno</div><div class="val ${P.gl>=0?'su':'giu'}">${P.gl>=0?'+':'−'}${eur(Math.abs(P.gl))}</div><div class="d">${fpctT(P.C?P.gl/P.C*100:0)}${irr!=null?' · '+fpctT(irr*100)+' l\'anno':''}</div></div></div>
     ${DS.length?`<div class="card"><div class="hd">Piani di accumulo da segnare</div>${DS.map((x,i)=>`<div class="riga click" data-pacs="${i}"><div class="grow">${esc((titDiT(x.p.tit)||{}).n||'')}<div class="sub">${fDb(x.d)} · ${eur(x.p.imp)} · copia le quote da Trade Republic</div></div>${ic('right','i s')}</div>`).join('')}</div>`:''}
@@ -1000,7 +1089,7 @@ PAGINE.inv=()=>{const P=portafoglioT(),irr=xirrT(P),agg=+lsGet('tel-inv-agg','0'
     <div class="kpis"><button class="btn sec" id="iv-agg">${ic('refresh','i s')}Aggiorna</button><button class="btn" id="iv-op">${ic('plus','i s')}Operazione</button></div>
     <button class="link" id="iv-key">${invKeyT()?'Cambia la chiave delle quotazioni':'Inserisci la chiave per le quotazioni in tempo reale'}</button>
     <div class="sub">Prezzi con il ritardo del servizio gratuito. Stime, non consulenza finanziaria.</div>`,
-    dopo:()=>{$('iv-agg').onclick=()=>aggiornaQuotT(true);$('iv-op').onclick=()=>formOpT();$('iv-key').onclick=chiaveInv;
+    dopo:()=>{if($('iv-val'))$('iv-val').onclick=()=>riallinea(SC.c.id);$('iv-agg').onclick=()=>aggiornaQuotT(true);$('iv-op').onclick=()=>formOpT();$('iv-key').onclick=chiaveInv;
       document.querySelectorAll('[data-tit]').forEach(el=>el.onclick=()=>schedaTitT(el.dataset.tit));
       document.querySelectorAll('[data-pacs]').forEach(el=>el.onclick=()=>{const x=DS[+el.dataset.pacs];formOpT(x.p.tit,{d:x.d,imp:x.p.imp,pac:x.p.id,note:'Piano di accumulo'})});
       if(!invAggT&&invKeyT()&&Date.now()-agg>(invProvT()==='td'?5:60)*60e3)aggiornaQuotT(false)}}};
@@ -1073,19 +1162,30 @@ function fotoDocumento(pre){const v=foglio('Fotografa il documento',`<div class=
     <img id="fd-img" style="max-width:100%;max-height:220px;border-radius:8px;display:none;object-fit:contain;background:var(--riga)"><label class="cmp">Nome<input class="campo" id="fd-n" value="${esc(pre.n)}"></label>${pre.veic||pre.persona||pre.cartId?'<label class="cmp">Scadenza<input class="campo" type="date" id="fd-s"></label>':''}<div class="errore" id="fd-err"></div>`,`<button class="btn" id="fd-ok">${ic('check','i s')}Salva</button>`);
   const q=id=>v.querySelector('#'+id);let file=null;
   q('fd-f').onchange=()=>{file=q('fd-f').files[0]||null;if(!file)return;q('fd-lab').textContent='Foto scelta';if(/^image\//.test(file.type)){q('fd-img').src=URL.createObjectURL(file);q('fd-img').style.display='block'}};
-  q('fd-ok').onclick=async()=>{if(!file){q('fd-err').textContent='Scatta o scegli la foto';return}if(!navigator.onLine){q('fd-err').textContent='Serve la rete per caricarla su OneDrive';return}
+  q('fd-ok').onclick=async()=>{if(!file){q('fd-err').textContent='Scatta o scegli la foto';return}
     const b=q('fd-ok');b.disabled=true;b.classList.add('gira');b.innerHTML=ic('refresh','i s')+'Carico…';
     try{const pdf=/pdf/.test(file.type),blob=pdf?file:await rimpicciolisci(file),id=nid('dc'),n=q('fd-n').value.trim()||pre.n;
-      const path=await caricaFile(id+'-'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'.'+(pdf?'pdf':'jpg'),blob,pdf?'application/pdf':'image/jpeg');
+      const{path,coda}=await caricaOAccoda(id+'-'+n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'.'+(pdf?'pdf':'jpg'),blob,pdf?'application/pdf':'image/jpeg');
       const CC=(G.doc&&G.doc.cart)||[],vv=pre.veic&&veicDi(pre.veic);
       const cart=pre.cartId?(CC.find(c=>c.id===pre.cartId)||{id:pre.cartId,n:'Documenti',ic:'folder'}):pre.veic?(vv&&vv.tipo==='moto'&&CC.find(c=>/^moto/i.test(c.n)))||CC.find(c=>c.id==='auto'||/^(auto|garage|veicoli)/i.test(c.n))||{id:'auto',n:'Auto',ic:'car'}:CC.find(c=>c.id==='isee'||/^isee/i.test(c.n))||{id:'isee',n:'ISEE',ic:'users'};
       const d={id,n,cart:cart.id,scad:q('fd-s')&&q('fd-s').value||null,note:'fotografato dal telefono',files:[path],agg:OGGI};if(pre.isee){d.isee=pre.isee;d.voce=pre.voce}if(pre.veic)d.veic=pre.veic;if(pre.persona)d.persona=pre.persona;
-      v.remove();aggiungiOp({k:'doc',d,cart},pre.persona||pre.cartId?'Documento salvato':pre.veic?'Documento salvato nel Garage':'Documento salvato nell\'ISEE '+pre.isee)}
+      v.remove();aggiungiOp({k:'doc',d,cart},(pre.persona||pre.cartId?'Documento salvato':pre.veic?'Documento salvato nel Garage':'Documento salvato nell\'ISEE '+pre.isee)+(coda?': la foto la carico su OneDrive quando torna la rete':''))}
     catch(e){b.disabled=false;b.classList.remove('gira');b.innerHTML=ic('check','i s')+'Salva';q('fd-err').textContent='Non riesco a caricare la foto ('+e.message+')'}}}
 /* foto di una ricevuta: ridotta a 1600 px, caricata in documenti/ nella cartella dei dati, poi diventa un documento del 730 */
 function rimpicciolisci(file){return new Promise(ok=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const s=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>ok(b||file),'image/jpeg',.82)};img.onerror=()=>{URL.revokeObjectURL(u);ok(file)};img.src=u})}
-async function caricaFile(nome,blob,tipo){if(PROVA)return 'documenti/'+nome;const c=cfg();const r=await graph(`/me/drive/items/${c.parentId}:/documenti/${encodeURIComponent(nome)}:/content`,{method:'PUT',headers:{'Content-Type':tipo||'application/octet-stream'},body:blob});
+/* senza rete (o se OneDrive non risponde) la foto resta nel telefono (IndexedDB) e la carico alla prossima sincronizzazione.
+   Il percorso è già quello definitivo (documenti/nome), quindi il documento si salva subito come gli altri dati. */
+const codaFile=()=>{try{return JSON.parse(lsGet('tel-file-coda','[]'))||[]}catch(e){return[]}};
+const salvaCodaFile=Q=>lsSet('tel-file-coda',JSON.stringify(Q));
+async function idbDel(k){try{const d=await idb();await new Promise(ok=>{const t=d.transaction('k','readwrite');t.objectStore('k').delete(k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+async function caricaOAccoda(nome,blob,tipo){if(CHEAD){blob=await cifraBlob(blob);tipo='application/octet-stream'}if(navigator.onLine&&!PROVA_CODA){try{return{path:await caricaFile(nome,blob,tipo),coda:false}}catch(e){console.warn('Caricamento rimandato',e)}}
+  await idbSet('file:'+nome,{blob,tipo});const Q=codaFile();if(!Q.includes(nome)){Q.push(nome);salvaCodaFile(Q)}return{path:'documenti/'+nome,coda:true}}
+let PROVA_CODA=false;
+async function inviaCodaFile(){let fatti=0;for(const nome of codaFile()){const x=await idbGet('file:'+nome);
+    if(x&&x.blob){const b=CHEAD?await cifraBlob(x.blob):x.blob;await caricaFile(nome,b,b===x.blob?x.tipo:'application/octet-stream');await idbDel('file:'+nome)}
+    salvaCodaFile(codaFile().filter(n=>n!==nome));fatti++}return fatti}
+async function caricaFile(nome,blob,tipo){if(PROVA){PROVA_FILE['documenti/'+nome]=blob;return 'documenti/'+nome}const c=cfg();const r=await graph(`/me/drive/items/${c.parentId}:/documenti/${encodeURIComponent(nome)}:/content`,{method:'PUT',headers:{'Content-Type':tipo||'application/octet-stream'},body:blob});
   if(!r.ok)throw new Error('caricamento '+r.status);return 'documenti/'+nome}
 function formRicevuta(m){const tipiOpz=sel=>TIPI_DETR.map(([k,n])=>`<option value="${k}" ${k===sel?'selected':''}>${esc(n)}</option>`).join('');
   const v=foglio('Ricevuta per il 730',`<label class="btn sec" style="position:relative">${ic('camera','i s')}<span id="rc-lab">Scatta o scegli la foto</span><input type="file" accept="image/*,application/pdf" capture="environment" id="rc-f" style="position:absolute;inset:0;opacity:0"></label>
@@ -1099,17 +1199,17 @@ function formRicevuta(m){const tipiOpz=sel=>TIPI_DETR.map(([k,n])=>`<option valu
   const q=id=>v.querySelector('#'+id);let file=null;
   q('rc-f').onchange=()=>{file=q('rc-f').files[0]||null;if(!file)return;q('rc-lab').textContent=file.name.length>28?'Foto scelta':file.name;if(/^image\//.test(file.type)){const im=q('rc-img');im.src=URL.createObjectURL(file);im.style.display='block'}};
   if(q('rc-sp'))q('rc-sp').onchange=()=>{q('rc-cl').style.display=q('rc-sp').checked?'':'none'};
-  q('rc-ok').onclick=async()=>{const err=t=>{q('rc-err').textContent=t};if(!file){err('Scatta o scegli la foto della ricevuta');return}if(!navigator.onLine){err('Serve la rete per caricare la foto su OneDrive');return}
+  q('rc-ok').onclick=async()=>{const err=t=>{q('rc-err').textContent=t};if(!file){err('Scatta o scegli la foto della ricevuta');return}
     let mov=m,nuovo=null;if(!m){const imp=r2(q('rc-imp').value);const n=q('rc-n').value.trim();if(q('rc-sp').checked){if(!(imp>0)){err('Scrivi l\'importo della spesa');return}
       nuovo={id:nid('mv'),t:'u',d:q('rc-d').value||OGGI,imp,conto:q('rc-c').value,cat:'',note:n||'Spesa per il 730',src:'gestionale'};mov=nuovo}}
     const tipo=q('rc-t').value,d=mov?mov.d:(q('rc-d')?q('rc-d').value:OGGI)||OGGI,A=+d.slice(0,4),b=q('rc-ok');b.disabled=true;b.innerHTML=ic('refresh','i s')+'Carico la foto…';b.classList.add('gira');
     try{const blob=/^image\//.test(file.type)?await rimpicciolisci(file):file,ext=/pdf/.test(file.type)?'pdf':'jpg',id=nid('dc'),desc=(mov&&mov.note)||(q('rc-n')&&q('rc-n').value.trim())||'ricevuta';
       const nome=id+'-ricevuta-'+desc.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)+'-'+d+'.'+ext;
-      const path=await caricaFile(nome,blob,/pdf/.test(file.type)?'application/pdf':'image/jpeg');
+      const{path,coda}=await caricaOAccoda(nome,blob,/pdf/.test(file.type)?'application/pdf':'image/jpeg');
       const cart=((G.doc&&G.doc.cart)||[]).find(c=>c.id==='tasse'||/^(tasse|730)/i.test(c.n))||{id:'tasse',n:'Tasse e 730',ic:'landmark'};
       const doc={id,n:'Ricevuta · '+desc+' '+fD(d),cart:cart.id,scad:null,note:'fotografata dal telefono',files:[path],agg:OGGI,tasse:A,voce:tipo,cons:(A+6)+'-12-31'};if(mov)doc.mov=mov.id;
       v.remove();if(nuovo){lsSet('tel-conto',nuovo.conto);OPS.push({k:'mov',m:nuovo})}if(mov&&tipoMov(mov)!==tipo)OPS.push({k:'tasTipo',id:mov.id,v:tipo});
-      aggiungiOp({k:'doc',d:doc,cart},'Ricevuta salvata nel 730 '+A)}
+      aggiungiOp({k:'doc',d:doc,cart},'Ricevuta salvata nel 730 '+A+(coda?': la foto la carico su OneDrive quando torna la rete':''))}
     catch(e){b.disabled=false;b.classList.remove('gira');b.innerHTML=ic('check','i s')+'Salva';err('Non riesco a caricare la foto ('+e.message+')')}}}
 
 /* ---------- Altro ---------- */
@@ -1124,7 +1224,7 @@ VISTE.altro=()=>{const S=tutteScadenze().filter(s=>s.d<=dAdd(OGGI,30)).length,bp
       ${voce('doc','folder','var(--doc)','Documenti',((G.doc&&G.doc.docs)||[]).length+' documenti')}
       ${voce('todo','kanban','#475569','Cose da fare',nSub+' subito · '+nCorso+' in corso')}
       ${SP()?voce('tasse','landmark','#0E7490','Tasse e 730','detrazione stimata '+eur(speseDetr(annoTasDef()).detr)):''}
-      ${G.inv&&(G.inv.titoli||[]).length?voce('inv','chart','#0369A1','Investimenti',(()=>{const P=portafoglioT();return eur(P.V)+' · '+(P.gl>=0?'+':'−')+eur(Math.abs(P.gl))})()):''}
+      ${G.inv&&((G.inv.titoli||[]).length||contoInvT())?voce('inv','chart','#0369A1','Investimenti',(()=>{const S=statoContoInvT();if(S&&!INVT().op.length)return esc(S.c.n)+' '+eur(S.val)+' · '+(S.gl>=0?'+':'−')+eur(Math.abs(S.gl));const P=portafoglioT();return eur(P.V)+' · '+(P.gl>=0?'+':'−')+eur(Math.abs(P.gl))})()):''}
       ${voce('isee','users','#7C3AED','ISEE',(()=>{const A=annoIseeDef(),S=((G.isee&&G.isee.anni)||{})[A];return S&&S.valore!=null?'ISEE '+A+': '+eur(S.valore):'ISEE '+A+': '+(S&&S.stato==='dsu'?'DSU presentata':'da preparare')})())}
       ${voce('imp','cog','#64748B','Collegamento',esc(cfg().percorso||'OneDrive'))}</div>
     ${SP()?catMese():''}${syncBox()}
@@ -1164,10 +1264,12 @@ PAGINE.gar=()=>{const y=OGGI.slice(0,4);
       <div class="kpis" style="padding:10px"><div class="kpi" style="--k:var(--gar)"><div class="lab">Chilometri</div><div class="val">${km.length?NF0.format(Math.max(...km)):'—'}</div></div><div class="kpi" style="--k:var(--gar)"><div class="lab">Consumo medio</div><div class="val">${sq?NF1.format(sk/sq)+' km/'+u:'—'}</div></div>
         <div class="kpi" style="--k:var(--gar)"><div class="lab">Carburante ${y}</div><div class="val">${eur(RY.reduce((s,r)=>s+tb(r.imp,r.val),0))}</div></div><div class="kpi" style="--k:var(--gar)"><div class="lab">Rifornimenti ${y}</div><div class="val">${RY.length}</div></div></div>
       <div class="dgriglia">${grigliaDocVeicT(x)}</div>
+      ${manutVeicT(x)}
       ${R.slice(-3).reverse().map(r=>`<div class="riga">${ic('fuel','i s')}<div class="grow">${fDb(r.d)}<div class="sub">${r.km!=null?NF0.format(r.km)+' km · ':''}${NF.format(r.pl)}/${u}</div></div><div class="num">${fv(r.imp,r.val)}<div class="sub">${NF.format(r.q)} ${u}</div></div></div>`).join('')}
       <div class="riga"><button class="btn pic" data-rif="${esc(x.id)}">${ic('fuel','i s')}Rifornimento</button></div></div>`}).join(''),
     dopo:()=>{document.querySelectorAll('[data-rif]').forEach(b=>b.onclick=()=>formRif({veic:b.dataset.rif}));
-      document.querySelectorAll('.dcard[data-f]').forEach(b=>b.onclick=()=>apriFile(b.dataset.f));
+      document.querySelectorAll('.dcard[data-f]').forEach(b=>b.onclick=()=>apriFiles(b.dataset.f));
+      document.querySelectorAll('[data-mf]').forEach(b=>b.onclick=()=>apriFiles(b.dataset.mf));
       document.querySelectorAll('[data-vfoto]').forEach(b=>b.onclick=()=>{const v=veicDi(b.dataset.vfoto);fotoDocumento({veic:v.id,n:b.dataset.n+' '+(v.modello||v.marca||'')})})}}};
 const fileDoc=x=>x?(Array.isArray(x.files)?x.files:x.file?[x.file]:[]):[];
 /* documenti caricati insieme (stesso giorno e scadenza) e scelta del file quando sono più di uno */
@@ -1177,8 +1279,17 @@ function apriFiles(s,norm){const F=String(s||'').split('|').filter(Boolean),n=no
   const v=foglio('Quale file apri?',F.map((f,i)=>`<button class="riga click" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit" data-i="${i}">${ic('file')}<div class="grow ell">${esc(nomeFileT(f))}</div></button>`).join(''));
   v.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{v.remove();apriFile(n(F[+b.dataset.i]))})}
 /* documenti del veicolo a griglia (come sul PC): spunta se c'è già, tocchi per aprire il file; quelli che mancano si fotografano */
-const TIPI_DOC_VEIC=[['Libretto',/librett|carta di circolaz/i],['Assicurazione',/assicuraz|polizz|\brc\b|quietanz/i],['Bollo',/bollo/i],['Revisione',/revision/i],['Tagliando',/tagliand|manutenz|service/i]];
-function grigliaDocVeicT(v){const D=((G.doc&&G.doc.docs)||[]).filter(d=>d.veic===v.id),usati=new Set();
+const TIPI_DOC_VEIC=[['Libretto',/librett|carta di circolaz/i],['Assicurazione',/assicuraz|polizz|\brc\b|quietanz/i],['Bollo',/bollo/i],['Revisione',/revision/i]];
+/* tabelle del Garage (Manutenzioni, Multe, Pedaggi…) e documenti attaccati alle loro righe: questi non vanno nella griglia del veicolo */
+const tabGarT=()=>(((G.mod&&G.mod.extra&&G.mod.extra.garage)||[]).map(x=>({x,X:G.sub&&G.sub[x.id]})).filter(o=>o.X&&o.X.tipo==='elenco'));
+const docLegatiT=()=>{const S=new Set();tabGarT().forEach(({X})=>(X.righe||[]).forEach(r=>{if(r._doc)S.add(r._doc)}));return S};
+const docDiT=id=>((G.doc&&G.doc.docs)||[]).find(d=>d.id===id);
+/* ultime manutenzioni del veicolo, con la fattura da aprire */
+function manutVeicT(v){const T=tabGarT().find(o=>/^manutenz/i.test(o.x.n));if(!T)return '';const C=T.X.campi||[],cV=C.find(c=>c.t==='veicolo'),cD=C.find(c=>c.t==='data'),cL=C.find(c=>/lavoro|intervento|descriz/i.test(c.n)&&c.t==='testo')||C.find(c=>c.t==='testo'),cI=C.find(c=>c.t==='importo'),cK=C.find(c=>c.t==='numero'&&/km/i.test(c.n));
+  if(!cV)return '';const L=(T.X.righe||[]).filter(r=>r[cV.k]===v.id).sort((a,b)=>String(cD&&b[cD.k]||'').localeCompare(String(cD&&a[cD.k]||''))).slice(0,4);if(!L.length)return '';
+  return `<div class="hd" style="border-top:1px solid var(--bordo)">Manutenzioni</div>${L.map(r=>{const d=r._doc&&docDiT(r._doc),f=d?fileDoc(d).join('|'):'';
+    return `<div class="riga ${f?'click':''}" ${f?`data-mf="${esc(f)}"`:''}>${ic('wrench','i s')}<div class="grow"><div class="ell">${esc(cL&&r[cL.k]||'—')}</div><div class="sub">${cD&&r[cD.k]?fDb(r[cD.k]):''}${cK&&r[cK.k]!=null?' · '+NF0.format(r[cK.k])+' km':''}${f?' · '+(f.includes('|')?f.split('|').length+' file':'fattura'):''}</div></div>${cI&&r[cI.k]!=null?`<div class="num">${eur(r[cI.k])}</div>`:''}${f?ic('file','i s'):''}</div>`}).join('')}`}
+function grigliaDocVeicT(v){const lg=docLegatiT(),D=((G.doc&&G.doc.docs)||[]).filter(d=>d.veic===v.id&&!lg.has(d.id)),usati=new Set();
   const card=(tit,L)=>{const u=L.slice().sort((a,b)=>((b.scad||b.agg||'')>(a.scad||a.agg||'')?1:-1))[0];
     if(!u)return `<button class="dcard vuota" data-vfoto="${esc(v.id)}" data-n="${esc(tit)}"><b>${esc(tit)}</b><span class="sub">da aggiungere</span><span class="sub" style="color:var(--pri)">${ic('camera','i s')} Fotografa</span></button>`;
     const f=insiemeDocT(u,L).flatMap(fileDoc).join('|');return `<button class="dcard ok" ${f?`data-f="${esc(f)}"`:''}><span class="dc-ok">${ic('check','i s')}</span><b>${esc(tit)}</b><span class="sub">${u.scad?'scade il '+fD(u.scad):'presente'}${f.includes('|')?' · '+f.split('|').length+' file':''}</span>${u.scad?stScad(u.scad):''}</button>`};
@@ -1239,14 +1350,15 @@ PAGINE.imp=()=>{const c=cfg();
     <div class="sub">Il telefono non tiene un archivio suo: ogni modifica finisce nello stesso gestionale.json usato dal PC. Sul PC il Gestionale la vede quando torni sulla sua finestra.</div>
     <button class="btn sec" id="i-esci">Esci dall'account</button>`,
     dopo:()=>{$('i-sync').onclick=sincronizza;$('i-file').onclick=()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate: cambiando file si perdono. Continuo?'))return;const x=cfg();delete x.itemId;salvaCfg(x);OPS=[];salvaOps();G=null;RAW=null;vai('oggi')};
-      $('i-esci').onclick=async()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate. Uscire lo stesso?'))return;OPS=[];salvaOps();await idbSet('dati',null);const x=cfg();delete x.itemId;salvaCfg(x);if(MSAL&&ACCOUNT)MSAL.logoutRedirect({account:ACCOUNT});else location.reload()}}}};
+      $('i-esci').onclick=async()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate. Uscire lo stesso?'))return;OPS=[];salvaOps();await idbSet('dati',null);await idbSet('cif-key',null);const x=cfg();delete x.itemId;salvaCfg(x);if(MSAL&&ACCOUNT)MSAL.logoutRedirect({account:ACCOUNT});else location.reload()}}}};
 
 /* ---------- avvio ---------- */
 (async()=>{
   if('serviceWorker' in navigator&&!PROVA&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   await initMsal();
   if(PROVA){salvaCfg({...cfg(),percorso:'prova locale'})}
-  const c=await idbGet('dati');if(c&&c.raw&&!PROVA){RAW=c.raw;ETAG=c.etag;ricostruisci();statoSync(OPS.length?'warn':'ok',ultimaSync?'Ultima sincronizzazione: '+new Date(ultimaSync).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Dati salvati sul telefono')}
+  const c=await idbGet('dati');if(c&&c.raw&&!PROVA)try{RAW=await apriDati(c.raw);ETAG=c.etag;ricostruisci();statoSync(OPS.length?'warn':'ok',ultimaSync?'Ultima sincronizzazione: '+new Date(ultimaSync).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Dati salvati sul telefono')}
+    catch(e){RAW=null;if(e.bloccato){BLOCCO={errata:!!e.errata,rec:false};statoSync('warn','Dati cifrati: scrivi la password')}}
   /* dopo «Aggiorna l'app»: tolgo il parametro dall'indirizzo e dico a che versione sono passato */
   if(/[?&]agg=/.test(location.search))history.replaceState(null,'',location.pathname+(PROVA?'?prova':''));
   const prima=lsGet('tel-ver-prima','');if(prima){try{localStorage.removeItem('tel-ver-prima')}catch(e){}setTimeout(()=>toast(prima===VER_TEL?'L\'app è già all\'ultima versione ('+VER_TEL+')':'App aggiornata alla versione '+VER_TEL),400)}
