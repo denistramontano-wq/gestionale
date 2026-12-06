@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#2563EB">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Gestionale">
+<meta name="apple-mobile-web-app-title" content="Quadro">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona-192.png">
 <link rel="apple-touch-icon" href="icona-192.png">
-<title>Gestionale</title>
+<title>Quadro</title>
 <!-- accesso all'account Microsoft (OneDrive) -->
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"></script>
 <style>
@@ -186,7 +186,7 @@
   <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
 </svg>
 
-<header class="barra"><button class="icob" id="indietro" hidden aria-label="Indietro"><svg class="i"><use href="#left"/></svg></button><h1 id="titolo">Gestionale</h1><span class="sub" id="sottotitolo"></span>
+<header class="barra"><button class="icob" id="indietro" hidden aria-label="Indietro"><svg class="i"><use href="#left"/></svg></button><h1 id="titolo">Quadro</h1><span class="sub" id="sottotitolo"></span>
   <button class="icob" id="b-sync" aria-label="Sincronizza"><svg class="i"><use href="#refresh"/></svg></button></header>
 <main id="vista"></main>
 <nav class="tabs" id="tabs">
@@ -205,7 +205,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.10.0';
+const VER_TEL='t0.12.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -244,7 +244,7 @@ try{OPS=JSON.parse(lsGet('tel-ops','[]'))||[]}catch(e){OPS=[]}
 const salvaOps=()=>lsSet('tel-ops',JSON.stringify(OPS));
 const clona=x=>JSON.parse(JSON.stringify(x));
 
-/* motore di calcolo delle ore: copiato dal Gestionale per PC da crea-telefono.ps1 */
+/* motore di calcolo delle ore: copiato da Quadro per PC da crea-telefono.ps1 */
 const ORE=(function(){
 const T={
  M:{n:'Mattino',w:1,s:'05:00',f:'14:18',br:0,ord:7.8},
@@ -514,7 +514,7 @@ function payslip(y,m){
  const pers=r2(buoni+priamo+xe);
  return {st,xOut,fix,var_,totFix,totVar,lordo,inps,fisco,irpef,sost,addreg:p.addreg,addcom:p.addcom,addacc:p.addacc,aliq:p.aliq_sost,trat,netto,buoni,priamo,dic,tred,xeL,pers,pag:r2(netto-pers),payoutH,payLot:lots[prevM(mk)]||null,curLot:lots[mk]||null};
 }
-/* collega il motore ai dati del Gestionale */
+/* collega il motore ai dati di Quadro */
 function bind(){
  if(G.ore){S=G.ore;S.days=S.days||{};S.ferie=S.ferie||{};S.open=S.open||[];S.pov=S.pov||{};if(!S.dest)S.dest='sco';S.p=Object.assign(defP(),S.p||{})}
  else S={days:{},p:defP(),ferie:{},open:[],dest:'sco',fbase:null,src:'',pov:{},_ts:0};
@@ -690,7 +690,7 @@ function bloccaT(e){BLOCCO={errata:!!(e&&e.errata),rec:false};RAW=null;G=null;st
 function vistaBloccoT(){const rec=BLOCCO.rec;
   return{t:'Dati cifrati',h:`<div class="benv"><h2>${ic('lock','i')} Dati cifrati</h2>
     ${BLOCCO.errata?'<p class="sub">La cifratura è stata rifatta sul PC: la chiave salvata qui non apre più i dati.</p>':''}
-    <p class="sub">${rec?'Scrivi il codice di recupero stampato quando hai attivato la cifratura sul PC.':'Sul PC i dati del Gestionale sono cifrati. Scrivi la password: il telefono la chiede solo questa volta.'}</p>
+    <p class="sub">${rec?'Scrivi il codice di recupero stampato quando hai attivato la cifratura sul PC.':'Sul PC i dati di Quadro sono cifrati. Scrivi la password: il telefono la chiede solo questa volta.'}</p>
     ${CHEAD?(rec?`<label class="cmp">Codice di recupero<input class="campo" id="bl-cod" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>`
       :`<label class="cmp">Password<input class="campo" type="password" id="bl-pw" autocomplete="current-password"></label>`)
       +`<button class="btn" id="bl-ok">Apri</button><button class="link" id="bl-rec">${rec?'Ho la password':'Ho dimenticato la password'}</button><div class="errore" id="bl-err"></div>`
@@ -797,7 +797,7 @@ function render(){
   const benv=!PROVA&&(!cfg().clientId||!ACCOUNT||!cfg().itemId);$('tabs').hidden=benv||!!BLOCCO;$('b-sync').hidden=benv||!!BLOCCO;
   if(benv)r=vistaBenvenuto();
   else if(BLOCCO)r=vistaBloccoT();
-  else if(!G)r={t:'Gestionale',h:`<div class="sync warn" id="stato-sync">${ic('cloud','i s')}Carico i dati da OneDrive…</div>`};
+  else if(!G)r={t:'Quadro',h:`<div class="sync warn" id="stato-sync">${ic('cloud','i s')}Carico i dati da OneDrive…</div>`};
   else r=PAG?PAGINE[PAG]():VISTE[TAB]();
   $('titolo').textContent=r.t;$('sottotitolo').textContent=r.st||'';$('indietro').hidden=!PAG;
   v.innerHTML=r.h;if(r.dopo)r.dopo();
@@ -806,15 +806,15 @@ const syncBox=()=>`<div class="sync ${SYNC.liv==='ok'?'':SYNC.liv}" id="stato-sy
 
 /* ---------- primo avvio: collegamento all'account Microsoft e scelta del file ---------- */
 function vistaBenvenuto(){const c=cfg();
-  if(!c.clientId)return{t:'Benvenuto',h:`<div class="benv"><h2>Collega il Gestionale</h2>
+  if(!c.clientId)return{t:'Benvenuto',h:`<div class="benv"><h2>Collega Quadro</h2>
     <p class="sub">Il telefono legge e scrive lo stesso <b>gestionale.json</b> del PC, nella tua cartella OneDrive. Serve una volta sola il codice dell'app registrata nel tuo account Microsoft (ID applicazione).</p>
     <label class="cmp">ID applicazione (client)<input class="campo" id="b-cid" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off" autocapitalize="off"></label>
     <button class="btn" id="b-ok">Continua</button><div class="errore" id="b-err"></div></div>`,dopo:()=>{$('b-ok').onclick=()=>{const v=$('b-cid').value.trim();
       if(!/^[0-9a-f-]{36}$/i.test(v)){$('b-err').textContent='L\'ID ha 36 caratteri, lettere e numeri con i trattini';return}salvaCfg({...c,clientId:v});location.reload()}}};
-  if(!ACCOUNT)return{t:'Accedi',h:`<div class="benv"><h2>Accedi con Microsoft</h2><p class="sub">Usa lo stesso account del OneDrive dove c'è la cartella del Gestionale. L'accesso resta ricordato su questo telefono.</p>
+  if(!ACCOUNT)return{t:'Accedi',h:`<div class="benv"><h2>Accedi con Microsoft</h2><p class="sub">Usa lo stesso account del OneDrive dove c'è la cartella di Quadro. L'accesso resta ricordato su questo telefono.</p>
     <button class="btn" id="b-login">Accedi a OneDrive</button><button class="link" id="b-cambia">Cambia ID applicazione</button>${SYNC.liv==='err'?syncBox():''}</div>`,
     dopo:()=>{$('b-login').onclick=()=>MSAL&&MSAL.loginRedirect({scopes:SCOPES});$('b-cambia').onclick=()=>{salvaCfg({});location.reload()}}};
-  return{t:'Scegli il file',h:`<div class="benv"><h2>Dov'è gestionale.json?</h2><p class="sub">Cerco nel tuo OneDrive il file dei dati del Gestionale. Scegli quello della cartella collegata sul PC.</p><div class="card" id="b-lista"><div class="vuoto">Cerco…</div></div></div>`,
+  return{t:'Scegli il file',h:`<div class="benv"><h2>Dov'è gestionale.json?</h2><p class="sub">Cerco nel tuo OneDrive il file dei dati di Quadro. Scegli quello della cartella collegata sul PC.</p><div class="card" id="b-lista"><div class="vuoto">Cerco…</div></div></div>`,
     dopo:async()=>{try{const L=await cercaFile();$('b-lista').innerHTML=L.length?L.map((f,i)=>`<div class="riga click" data-i="${i}">${ic('file')}<div class="grow"><div class="ell">${esc((f.parentReference&&f.parentReference.path||'').replace(/^\/drive\/root:?/,'')||'/')}</div><div class="sub">modificato ${fD((f.lastModifiedDateTime||'').slice(0,10))} · ${NF0.format((f.size||0)/1024)} KB</div></div>${ic('right','i s')}</div>`).join(''):'<div class="vuoto">Nessun gestionale.json trovato nel tuo OneDrive. Controlla che il PC lo salvi in una cartella di OneDrive.</div>';
       $('b-lista').querySelectorAll('[data-i]').forEach(el=>el.onclick=()=>{const f=L[+el.dataset.i];salvaCfg({...cfg(),itemId:f.id,parentId:f.parentReference.id,percorso:(f.parentReference.path||'').replace(/^\/drive\/root:?/,'')});RAW=null;OPS=[];salvaOps();render();sincronizza()})}
     catch(e){$('b-lista').innerHTML=`<div class="vuoto">Non riesco a cercare in OneDrive (${esc(e.message)}).</div>`}}};
@@ -928,7 +928,7 @@ VISTE.spese=()=>{
 const optConti=sel=>SP().conti.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.n)}${c.val&&c.val!==VB()?' ('+esc(c.val)+')':''}</option>`).join('');
 const contoPred=()=>lsGet('tel-conto','')&&contoDi(lsGet('tel-conto',''))?lsGet('tel-conto',''):((SP().stip&&SP().stip.conto)||SP().conti[0].id);
 /* riallinea con la banca: il saldo che vedi nell'app della banca diventa il punto di partenza del conto */
-function riallinea(id){const c=contoDi(id);if(!c)return;const v=foglio('Riallinea '+esc(c.n),`<div class="sub">Scrivi il saldo che vedi adesso nell'app della banca. Il Gestionale oggi calcola <b>${fv(saldo(id,OGGI),c.val)}</b>.</div>
+function riallinea(id){const c=contoDi(id);if(!c)return;const v=foglio('Riallinea '+esc(c.n),`<div class="sub">Scrivi il saldo che vedi adesso nell'app della banca. Quadro oggi calcola <b>${fv(saldo(id,OGGI),c.val)}</b>.</div>
     <div class="campi"><label class="cmp">Saldo della banca<input class="campo" type="number" inputmode="decimal" step="0.01" id="ra-imp"></label><label class="cmp">Al giorno<input class="campo" type="date" id="ra-d" value="${OGGI}"></label></div><div class="errore" id="ra-err"></div>`,`<button class="btn" id="ra-ok">${ic('check','i s')}Riallinea</button>`);
   v.querySelector('#ra-ok').onclick=()=>{const x=v.querySelector('#ra-imp').value;if(x===''||isNaN(+x)){v.querySelector('#ra-err').textContent='Scrivi il saldo della banca';return}const d=v.querySelector('#ra-d').value||OGGI,dif=r2(+x-saldo(id,d));
     v.remove();aggiungiOp({k:'contoBase',id,base:{d,imp:r2(+x)}},Math.abs(dif)<0.005?'Il conto era già in pari':'Riallineato: differenza di '+fv(dif,c.val))}}
@@ -1324,19 +1324,25 @@ function costoColT(X){const C=X.campi||[];return C.find(c=>c.t==='importo'&&RE_I
 function nomeSubT(sid){const M=(G.mod&&G.mod.mods)||[];for(const m of M){const s=(m.sub||[]).find(x=>x.id===sid);if(s)return m.n+' › '+s.n}
   const E=(G.mod&&G.mod.extra)||{};for(const k in E){const s=(E[k]||[]).find(x=>x.id===sid);if(s)return (k==='garage'?'Garage':k)+' › '+s.n}return ''}
 function rateTutteT(){const L=[];for(const sid in (G.sub||{})){const X=G.sub[sid];if(!X||X.tipo!=='elenco')continue;const cI=costoColT(X);if(!cI)continue;
-    (X.righe||[]).forEach(r=>{const P=pianoT(r,cI);if(P)L.push({sid,X,r,P,cI,res:(P.righe.filter(x=>x.d<=OGGI).pop()||{res:P.cap}).res,pag:P.righe.filter(x=>x.d<=OGGI).length})})}
+    (X.righe||[]).forEach(r=>{const P=pianoT(r,cI);if(P)L.push({sid,X,r,P,cI,tit:titRigaT(X,r),sotto:nomeSubT(sid),res:(P.righe.filter(x=>x.d<=OGGI).pop()||{res:P.cap}).res,pag:P.righe.filter(x=>x.d<=OGGI).length})})}
+  /* t0.11.0: acquisti a rate scritti dal Nuovo movimento del PC (spesa ricorrente con il piano) */
+  ((SP()&&SP().ric)||[]).forEach(rc=>{const pp=rc.piano;if(!pp||!rc.da||!rc.rate)return;const P=pianoRateT({cap:pp.costo-(pp.ant||0),n:rc.rate,tan:pp.tan,f:rc.f,da:rc.da});
+    L.push({rc,P,tit:pp.nome||rc.n,sotto:'Spese',res:(P.righe.filter(x=>x.d<=OGGI).pop()||{res:P.cap}).res,pag:P.righe.filter(x=>x.d<=OGGI).length})});
   return L.sort((a,b)=>b.res-a.res)}
 const titRigaT=(X,r)=>{const C=X.campi||[],c=C.find(c=>c.t==='testo')||C.find(c=>c.t==='scelta');return c&&r[c.k]?String(r[c.k]):'—'};
 PAGINE.rate=()=>{const L=rateTutteT(),attive=L.filter(o=>o.pag<o.P.n),fin=L.filter(o=>o.pag>=o.P.n),tot=attive.reduce((s,o)=>s+o.res,0),mese=attive.reduce((s,o)=>s+o.P.rata,0);
-  const riga=o=>`<div class="riga click" data-rp="${esc(o.sid)}" data-rr="${esc(o.r.id)}">${ic('cal','i s')}<div class="grow"><div class="ell">${esc(titRigaT(o.X,o.r))}</div><div class="sub">${[nomeSubT(o.sid),o.P.n+' rate'].filter(Boolean).map(esc).join(' · ')} da ${eur(o.P.rata)} · pagate ${o.pag}/${o.P.n}</div></div><div class="num">${eur(o.res)}</div>${ic('right','i s')}</div>`;
+  const riga=o=>`<div class="riga click" ${o.rc?`data-rc="${esc(o.rc.id)}"`:`data-rp="${esc(o.sid)}" data-rr="${esc(o.r.id)}"`}>${ic('cal','i s')}<div class="grow"><div class="ell">${esc(o.tit)}</div><div class="sub">${[o.sotto,o.P.n+' rate'].filter(Boolean).map(esc).join(' · ')} da ${eur(o.P.rata)} · pagate ${o.pag}/${o.P.n}</div></div><div class="num">${eur(o.res)}</div>${ic('right','i s')}</div>`;
   return{t:'Rate in corso',h:`${attive.length?`<div class="card"><div class="riga"><div class="grow">Debito residuo</div><b>${eur(r2(tot))}</b></div><div class="riga"><div class="grow">Somma delle rate di tutti i piani</div><b>${eur(r2(mese))}</b></div></div>`:''}
-    <div class="card">${attive.map(riga).join('')||'<div class="vuoto">Nessun pagamento a rate in corso. Le rate si impostano dal PC, nel modulo della riga (visita, manutenzione, viaggio…).</div>'}</div>
+    <div class="card">${attive.map(riga).join('')||'<div class="vuoto">Nessun pagamento a rate in corso. Le rate si impostano dal PC: in Nuovo movimento («Come paghi: a rate») o nel modulo della riga (visita, manutenzione, viaggio…).</div>'}</div>
     ${fin.length?`<div class="card"><div class="hd">Finite</div>${fin.map(riga).join('')}</div>`:''}`,
-    dopo:()=>document.querySelectorAll('[data-rp]').forEach(el=>el.onclick=()=>foglioPianoT(el.dataset.rr,el.dataset.rp))}};
+    dopo:()=>{document.querySelectorAll('[data-rp]').forEach(el=>el.onclick=()=>foglioPianoT(el.dataset.rr,el.dataset.rp));
+      document.querySelectorAll('[data-rc]').forEach(el=>el.onclick=()=>{const o=rateTutteT().find(x=>x.rc&&x.rc.id===el.dataset.rc);if(o)foglioPianoBaseT(o.tit,'',o.rc.piano.costo,o.rc.piano.ant||0,o.P)})}}};
 function foglioPianoT(id,sid){let X=sid&&G.sub&&G.sub[sid];if(!X){const T=tabGarT().find(o=>/^manutenz/i.test(o.x.n));if(!T)return;X=T.X}
-  const C=X.campi||[],cI=costoColT(X),cL={k:null};const r=(X.righe||[]).find(x=>x.id===id),P=r&&cI&&pianoT(r,cI);if(!P)return;const titolo=titRigaT(X,r);const g=r._pg,pag=P.righe.filter(x=>x.d<=OGGI),res=pag.length?pag[pag.length-1].res:P.cap;
-  foglio('Piano dei pagamenti',`<div class="sub">${esc(titolo)}${sid&&nomeSubT(sid)?' · '+esc(nomeSubT(sid)):''}</div>
-    <div class="card"><div class="riga"><div class="grow">Costo${g.ant?' · anticipo '+eur(g.ant):''}</div><b>${eur(+r[cI.k]||0)}</b></div><div class="riga"><div class="grow">${P.n} rate · TAN ${NF1.format(P.tan)}% · TAEG ${NF1.format(P.taeg)}%</div><b>${eur(P.rata)}</b></div>
+  const cI=costoColT(X);const r=(X.righe||[]).find(x=>x.id===id),P=r&&cI&&pianoT(r,cI);if(!P)return;
+  foglioPianoBaseT(titRigaT(X,r),sid?nomeSubT(sid):'',+r[cI.k]||0,r._pg.ant||0,P)}
+function foglioPianoBaseT(titolo,sotto,costo,ant,P){const pag=P.righe.filter(x=>x.d<=OGGI),res=pag.length?pag[pag.length-1].res:P.cap;
+  foglio('Piano dei pagamenti',`<div class="sub">${esc(titolo)}${sotto?' · '+esc(sotto):''}</div>
+    <div class="card"><div class="riga"><div class="grow">Costo${ant?' · anticipo '+eur(ant):''}</div><b>${eur(costo)}</b></div><div class="riga"><div class="grow">${P.n} rate · TAN ${NF1.format(P.tan)}% · TAEG ${NF1.format(P.taeg)}%</div><b>${eur(P.rata)}</b></div>
       <div class="riga"><div class="grow">Interessi totali</div><b>${eur(P.totInt)}</b></div><div class="riga"><div class="grow">Debito residuo oggi · pagate ${pag.length}/${P.n}</div><b>${eur(res)}</b></div></div>
     <div class="card"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr class="sub"><td>N.</td><td>Data</td><td class="num">Rata</td><td class="num">Interessi</td><td class="num">Residuo</td></tr>
       ${P.righe.map(x=>`<tr style="border-top:1px solid var(--bordo);${x.d<=OGGI?'opacity:.55':''}"><td>${x.k}</td><td>${fDb(x.d)} ${x.d.slice(2,4)}</td><td class="num">${eur(x.rata)}</td><td class="num">${eur(x.int)}</td><td class="num">${eur(x.res)}</td></tr>`).join('')}</table></div>`)}
@@ -1398,7 +1404,7 @@ PAGINE.imp=()=>{const c=cfg();
     <div class="riga"><div class="grow">File dei dati<div class="sub">${esc((c.percorso||'')+'/gestionale.json')}</div></div><button class="link" id="i-file">Cambia</button></div>
     <div class="riga"><div class="grow">Modifiche in attesa<div class="sub">${OPS.length?OPS.length+' da salvare su OneDrive':'nessuna'}</div></div><button class="link" id="i-sync">Sincronizza</button></div>
     <div class="riga"><div class="grow">Ultima sincronizzazione<div class="sub">${ultimaSync?new Date(ultimaSync).toLocaleString('it-IT'):'mai'}</div></div></div></div>
-    <div class="sub">Il telefono non tiene un archivio suo: ogni modifica finisce nello stesso gestionale.json usato dal PC. Sul PC il Gestionale la vede quando torni sulla sua finestra.</div>
+    <div class="sub">Il telefono non tiene un archivio suo: ogni modifica finisce nello stesso gestionale.json usato dal PC. Sul PC Quadro la vede quando torni sulla sua finestra.</div>
     <button class="btn sec" id="i-esci">Esci dall'account</button>`,
     dopo:()=>{$('i-sync').onclick=sincronizza;$('i-file').onclick=()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate: cambiando file si perdono. Continuo?'))return;const x=cfg();delete x.itemId;salvaCfg(x);OPS=[];salvaOps();G=null;RAW=null;vai('oggi')};
       $('i-esci').onclick=async()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate. Uscire lo stesso?'))return;OPS=[];salvaOps();await idbSet('dati',null);await idbSet('cif-key',null);const x=cfg();delete x.itemId;salvaCfg(x);if(MSAL&&ACCOUNT)MSAL.logoutRedirect({account:ACCOUNT});else location.reload()}}}};

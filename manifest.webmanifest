@@ -1,7 +1,7 @@
 {
-  "name": "Gestionale",
-  "short_name": "Gestionale",
-  "description": "Il Gestionale sul telefono: turni, spese, rifornimenti e scadenze, con gli stessi dati del PC su OneDrive.",
+  "name": "Quadro",
+  "short_name": "Quadro",
+  "description": "Quadro sul telefono: turni, spese, rifornimenti e scadenze, con gli stessi dati del PC su OneDrive.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",
