@@ -11,6 +11,7 @@
 <link rel="icon" href="icona-192.png">
 <link rel="apple-touch-icon" href="icona-192.png">
 <title>Quadro</title>
+<script>try{document.documentElement.dataset.pal=localStorage.getItem('tel-pal')||'blu'}catch(e){}</script>
 <!-- accesso all'account Microsoft (OneDrive) -->
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"></script>
 <style>
@@ -24,6 +25,23 @@
     --ore:#60A5FA; --spe:#FB923C; --bol:#A78BFA; --doc:#2DD4BF; --gar:#FBBF24; --ok:#4ADE80; --ok-t:#14301F; --warn:#FBBF24; --warn-t:#33270F; --err:#F87171; --err-t:#3A1717;
     --tM:#1E3A8A; --tMc:#DBEAFE; --tP:#7C2D12; --tPc:#FFEDD5; --tG:#14532D; --tGc:#DCFCE7; --tR:#263241; --tRc:#CBD5E1; --tS:#3B2A72; --tSc:#EDE9FE; --tF:#713F12; --tFc:#FEF9C3; --tA:#831843; --tAc:#FCE7F3;
   }}
+  /* t0.14.0: tavolozze come sul PC (si scelgono in Altro › Collegamento) */
+  :root[data-pal="verde"]{--pri:#15803D;--pri-t:#DCFCE7}
+  :root[data-pal="grafite"]{--pri:#475569;--pri-t:#E2E8F0}
+  :root[data-pal="sabbia"]{--pri:#9A5B22;--pri-t:#F6EADB;--bg:#EFEAE3;--riga:#F7F3EE;--bordo:#E3DACD}
+  :root[data-pal="viola"]{--pri:#6D28D9;--pri-t:#EDE9FE}
+  :root[data-pal="contrasto"]{--pri:#0030C0;--pri-t:#E3E9FF;--bg:#FFF;--testo:#000;--sec:#2B2B2B;--bordo:#6B6B6B}
+  @media (prefers-color-scheme:dark){
+    :root[data-pal="verde"]{--pri:#4ADE80;--pri-t:#14301F}
+    :root[data-pal="grafite"]{--pri:#94A3B8;--pri-t:#263241}
+    :root[data-pal="sabbia"]{--pri:#D6A46A;--pri-t:#33270F;--bg:#12100C;--card:#1C1813;--riga:#231E18;--bordo:#3A3128}
+    :root[data-pal="viola"]{--pri:#A78BFA;--pri-t:#2A1F45}
+    :root[data-pal="contrasto"]{--pri:#5B9BFF;--pri-t:#0B1E40;--bg:#000;--card:#0A0A0A;--riga:#161616;--testo:#FFF;--sec:#D6D6D6;--bordo:#8C8C8C}
+  }
+  .pal-p{width:12px;height:12px;border-radius:3px;display:inline-block;vertical-align:-1px;margin-right:6px;border:1px solid var(--bordo)}
+  .pal-l{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px}
+  .pal-l button{border:1px solid var(--bordo);background:var(--card);border-radius:8px;padding:6px 10px;cursor:pointer}
+  .pal-l button.on{background:var(--pri-t);border-color:var(--pri);font-weight:600}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   [hidden]{display:none!important}
   html,body{margin:0;height:100%}
@@ -205,7 +223,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.12.0';
+const VER_TEL='t0.14.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -626,6 +644,9 @@ function applicaOp(x,o){
     case 'invOp':{x.inv=x.inv||{titoli:[],op:[],prezzi:{},cambi:{},target:{}};x.inv.op=x.inv.op||[];if(!x.inv.op.some(q=>q.id===o.o.id))x.inv.op.push(o.o);break}
     case 'invPx':{if(!x.inv)break;x.inv.prezzi=x.inv.prezzi||{};const p=x.inv.prezzi[o.id]=x.inv.prezzi[o.id]||{};p.px=o.px;p.d=o.d;p.ts=o.ts;p.fonte='mano';p.var=null;const m=new Map((p.storia||[]).map(s=>[s[0],s[1]]));m.set(o.d,o.px);p.storia=[...m.entries()].sort((a,b)=>a[0]<b[0]?-1:1);break}
     case 'iseeCheck':{x.isee=x.isee||{anni:{},nucleo:[]};const I=x.isee;I.anni=I.anni||{};const S=I.anni[o.A]||(I.anni[o.A]={stato:'prep',check:{}});S.check=S.check||{};if(o.v)S.check[o.voce]=o.v;else delete S.check[o.voce];break}
+    /* t0.13.0: fattura di un movimento (il file è già su OneDrive o in coda); togliere = via documento e graffetta */
+    case 'movDoc':{x.doc=x.doc||{cart:[],docs:[]};if(o.cart&&!x.doc.cart.some(c=>c.id===o.cart.id))x.doc.cart.push(o.cart);const e=x.doc.docs.find(d=>d.id===o.d.id);if(e){if(o.agg)e.files=[...new Set(fileDoc(e).concat(fileDoc(o.d)))],delete e.file}else x.doc.docs.push(o.d);const m=sp&&sp.mov.find(m=>m.id===o.id);if(m)m._doc=o.d.id;break}
+    case 'movDocDel':{if(x.doc)x.doc.docs=x.doc.docs.filter(d=>d.id!==o.doc);const m=sp&&sp.mov.find(m=>m.id===o.id);if(m&&m._doc===o.doc)delete m._doc;break}
     case 'doc':{x.doc=x.doc||{cart:[],docs:[]};if(o.cart&&!x.doc.cart.some(c=>c.id===o.cart.id))x.doc.cart.push(o.cart);if(!x.doc.docs.some(d=>d.id===o.d.id))x.doc.docs.push(o.d);break}
   }
 }
@@ -849,7 +870,7 @@ VISTE.oggi=()=>{
 function rigaScad(s){const[icn,col]=ORIG[s.o]||ORIG.lib;
   return `<div class="riga ${s.o==='bol'?'click':''}" ${s.o==='bol'?`data-bol="${esc(s.ref)}" onclick="schedaBolletta(this.dataset.bol)"`:''}><span class="ci" style="background:${col}">${ic(icn,'i s')}</span><div class="grow"><div class="ell">${esc(s.n)}</div><div class="sub">${fDb(s.d)}${s.sub?' · '+esc(s.sub):''}</div></div>${s.imp!=null?`<b class="num">${eur(s.imp)}</b>`:''}${stScad(s.d)}</div>`}
 function rigaMov(m){const c=catDi(m.cat);
-  return `<div class="riga click" data-mov="${esc(m.id)}" onclick="schedaMov(this.dataset.mov)">${catIco(c,m.t)}<div class="grow"><div class="ell">${esc(m.note||'—')}</div><div class="sub">${fDb(m.d)} · ${esc(m.t==='t'?'trasferimento':nomeCat(c)||(contoDi(m.conto)||{}).n||'')}</div></div><b class="num ${m.t==='e'?'su':''}">${m.t==='e'?'+':m.t==='u'?'−':''}${fv(m.imp,valC(m.conto))}</b></div>`}
+  return `<div class="riga click" data-mov="${esc(m.id)}" onclick="schedaMov(this.dataset.mov)">${catIco(c,m.t)}<div class="grow"><div class="ell">${esc(m.note||'—')}</div><div class="sub">${fDb(m.d)} · ${esc(m.t==='t'?'trasferimento':nomeCat(c)||(contoDi(m.conto)||{}).n||'')}${docMovT(m)?' · '+ic('file','i s')+' fattura':''}</div></div><b class="num ${m.t==='e'?'su':''}">${m.t==='e'?'+':m.t==='u'?'−':''}${fv(m.imp,valC(m.conto))}</b></div>`}
 
 /* ---------- Turni ---------- */
 VISTE.turni=()=>{
@@ -963,20 +984,55 @@ function formMov(m,t0){const tipo=m?m.t:t0||'u',cats=t=>'<option value="">—</o
     <label class="cmp" id="m-c2l">Verso il conto<select class="campo" id="m-c2">${optConti(m&&m.conto2||altro(m?m.conto:contoPred()))}</select></label>
     <label class="cmp" id="m-r2l">Ricevuto<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="m-r2" value="${m&&m.imp2!=null?m.imp2:''}"></label>
     <label class="cmp pieno" id="m-catl">Categoria<select class="campo" id="m-cat">${cats(tipo==='e'?'e':'u')}</select></label>
-    <label class="cmp pieno">Descrizione<input class="campo" id="m-n" value="${esc(m?m.note:'')}"></label></div><div class="errore" id="m-err"></div>`,
+    <label class="cmp pieno">Descrizione<input class="campo" id="m-n" value="${esc(m?m.note:'')}"></label></div>${boxFattT(m)}<div class="errore" id="m-err"></div>`,
     `${m?`<button class="btn rosso" id="m-del">Elimina</button>`:''}<button class="btn" id="m-ok">${ic('check','i s')}Salva</button>`);
   const q=id=>v.querySelector('#'+id),diffVal=()=>q('m-t').value==='t'&&valC(q('m-c').value)!==valC(q('m-c2').value);
   const vis=()=>{const tr=q('m-t').value==='t';q('m-c2l').style.display=tr?'':'none';q('m-catl').style.display=tr?'none':'';q('m-cl').firstChild.textContent=tr?'Dal conto':'Conto';
     q('m-r2l').style.display=diffVal()?'':'none';q('m-r2l').firstChild.textContent='Ricevuto ('+valC(q('m-c2').value)+')'};
   q('m-t').onchange=()=>{q('m-cat').innerHTML=cats(q('m-t').value==='e'?'e':'u');vis()};q('m-c').onchange=vis;q('m-c2').onchange=vis;vis();
-  if(m)q('m-del').onclick=()=>{if(!confirm('Eliminare questo movimento?'))return;v.remove();aggiungiOp({k:'movDel',id:m.id},'Movimento eliminato')};
-  q('m-ok').onclick=()=>{const imp=r2(q('m-imp').value);if(!(imp>0)){q('m-err').textContent='Scrivi l\'importo';return}const t=q('m-t').value;
+  if(m)q('m-del').onclick=()=>{if(!confirm('Eliminare questo movimento?'))return;const dF=docMovT(m);
+    if(dF&&confirm('Il movimento ha la fattura «'+dF.n+'».\n\nOK = elimino anche la fattura e il suo file\nAnnulla = la tengo in Documenti › Fatture')){OPS.push({k:'movDocDel',id:m.id,doc:dF.id});cancellaFileT(fileDoc(dF))}
+    v.remove();aggiungiOp({k:'movDel',id:m.id},'Movimento eliminato')};
+  const fileF=vivoFattT(v,m);
+  q('m-ok').onclick=async()=>{const imp=r2(q('m-imp').value);if(!(imp>0)){q('m-err').textContent='Scrivi l\'importo';return}const t=q('m-t').value;
     const x={t,d:q('m-d').value||OGGI,imp,conto:q('m-c').value,cat:t==='t'?'':q('m-cat').value,note:q('m-n').value.trim()};
     if(t==='t'){x.conto2=q('m-c2').value;if(x.conto2===x.conto){q('m-err').textContent='Scegli un conto di arrivo diverso';return}
       if(diffVal()){const r=r2(q('m-r2').value);if(!(r>0)){q('m-err').textContent='Scrivi quanto è arrivato sul conto di arrivo';return}x.imp2=r}
       if(!x.note)x.note='Trasferimento';}
-    lsSet('tel-conto',x.conto);v.remove();
-    if(m)aggiungiOp({k:'movMod',id:m.id,m:x},'Movimento modificato');else aggiungiOp({k:'mov',m:{id:nid('mv'),...x,src:'gestionale'}},'Movimento registrato')}}
+    lsSet('tel-conto',x.conto);
+    /* t0.13.0: fattura o ricevuta scelta (foto o PDF): la carico in documenti/ e la collego al movimento */
+    const id=m?m.id:nid('mv'),f=fileF();let msg='';
+    if(f){const b=q('m-ok');b.disabled=true;b.innerHTML=ic('refresh','i s')+'Carico la fattura…';
+      try{const r=await docFattT(f,{...x,id,_doc:m&&m._doc});OPS.push(r.op);x._doc=r.op.d.id;msg=r.coda?' · la fattura la carico quando torna la rete':' · fattura allegata'}
+      catch(e){b.disabled=false;b.innerHTML=ic('check','i s')+'Salva';q('m-err').textContent='Non riesco a caricare la fattura ('+e.message+')';return}}
+    v.remove();
+    if(m)aggiungiOp({k:'movMod',id:m.id,m:x},'Movimento modificato'+msg);else aggiungiOp({k:'mov',m:{id,...x,src:'gestionale'}},'Movimento registrato'+msg)}}
+/* t0.13.0: fattura dei movimenti dal telefono. Va in Documenti › Fatture come sul PC (m._doc, d.mov) */
+const CART_FATT={id:'fatt',n:'Fatture',ic:'receipt'};
+const docMovT=m=>m&&m._doc&&G.doc?(G.doc.docs||[]).find(d=>d.id===m._doc)||null:null;
+function boxFattT(m){const d=docMovT(m);
+  return `<div class="card" style="margin-top:10px;padding:10px">${d?`<div class="riga" style="padding:0 0 8px"><div class="grow"><div class="ell">${ic('file','i s')} ${esc(d.n)}</div><div class="sub">${fileDoc(d).length===1?'1 file':fileDoc(d).length+' file'} · anche in Documenti › Fatture</div></div>
+    <button type="button" class="link" id="mf-apri">Apri</button><button type="button" class="link" id="mf-togli" style="margin-left:12px">Togli</button></div>`:''}
+    <label class="btn sec" style="position:relative;width:100%">${ic('camera','i s')}<span id="mf-lab">${d?'Aggiungi un\'altra foto o PDF':'Fattura o ricevuta: fotografa o scegli il file'}</span><input type="file" accept="image/*,application/pdf" capture="environment" id="mf-f" style="position:absolute;inset:0;opacity:0"></label>
+    <img id="mf-img" style="max-width:100%;max-height:180px;margin-top:8px;display:none;object-fit:contain;background:var(--riga)"></div>`}
+function vivoFattT(v,m){const q=id=>v.querySelector('#'+id),d=docMovT(m);let file=null;
+  q('mf-f').onchange=()=>{file=q('mf-f').files[0]||null;if(!file)return;q('mf-lab').textContent=file.name||'Foto scelta';if(/^image\//.test(file.type)){q('mf-img').src=URL.createObjectURL(file);q('mf-img').style.display='block'}};
+  if(d){q('mf-apri').onclick=()=>apriFiles(fileDoc(d).join('|'));
+    q('mf-togli').onclick=()=>{if(!confirm('Togliere la fattura «'+d.n+'» da questo movimento?\n\nElimino il documento da Documenti › Fatture e il suo file da OneDrive. Il movimento resta.'))return;
+      v.remove();cancellaFileT(fileDoc(d));aggiungiOp({k:'movDocDel',id:m.id,doc:d.id},'Fattura tolta')}}
+  return()=>file}
+/* carica il file e prepara l'operazione: se il movimento ha già la fattura, il file si aggiunge a quella */
+async function docFattT(file,m){const pdf=/pdf/.test(file.type),blob=pdf?file:await rimpicciolisci(file),old=docMovT(m),id=old?old.id:nid('dc'),suf=old?'~'+Math.random().toString(36).slice(2,6):'';
+  const nm=(m.note||nomeCat(catDi(m.cat))||'Fattura')+' del '+fD(m.d);
+  const{path,coda}=await caricaOAccoda(id+suf+'-'+nm.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'.'+(pdf?'pdf':'jpg'),blob,pdf?'application/pdf':'image/jpeg');
+  const d=old?{...old,files:fileDoc(old).concat(path)}:{id,n:nm,cart:CART_FATT.id,note:'Spese · '+[nomeCat(catDi(m.cat)),(contoDi(m.conto)||{}).n,fv(m.imp,valC(m.conto))].filter(Boolean).join(' · ')+' · dal telefono',scad:null,files:[path],agg:OGGI,data:m.d,mov:m.id};
+  if(old)delete d.file;
+  return{coda,op:old?{k:'movDoc',id:m.id,d,cart:null,agg:true}:{k:'movDoc',id:m.id,d,cart:CART_FATT}}}
+/* cancella da OneDrive i file di documenti/ (se non c'è rete restano: li toglie il PC quando elimini il documento) */
+async function cancellaFileT(L){for(const p of L||[]){if(!String(p).startsWith('documenti/'))continue;const nome=p.slice(10);
+  if(codaFile().includes(nome)){await idbDel('file:'+nome);salvaCodaFile(codaFile().filter(n=>n!==nome));continue}
+  if(PROVA){delete PROVA_FILE[p];continue}
+  try{const c=cfg();await graph(`/me/drive/items/${c.parentId}:/documenti/${encodeURIComponent(nome)}`,{method:'DELETE'})}catch(e){console.warn('File non cancellato: '+p,e)}}}
 /* dettaglio di un movimento: quelli speciali (stipendio, ricorrenti, rifornimenti) si cambiano sul PC */
 function schedaMov(id){const m=SP().mov.find(x=>x.id===id);if(!m)return;
   /* t0.9.1: anche le uscite dei moduli (righe, anticipi, versamenti al fondo) si cambiano dal PC, che tiene allineato il modulo */
@@ -1399,14 +1455,16 @@ PAGINE.todo=()=>{const D=todoD()||{card:[]};
       document.querySelectorAll('[data-c]').forEach(el=>el.onclick=()=>{const c=D.card.find(x=>x.id===el.dataset.c);if(!c)return;
         const v=foglio(esc(c.t),`${c.note?`<div class="sub">${esc(c.note)}</div>`:''}<div class="sub">Sposta in:</div><div class="card">${COL_TODO.filter(x=>x[0]!==c.col).map(([k,n,col])=>`<div class="riga click" data-col="${k}"><span class="ci" style="background:${col}"></span><div class="grow">${n}</div></div>`).join('')}</div>`);
         v.querySelectorAll('[data-col]').forEach(r=>r.onclick=()=>{v.remove();aggiungiOp({k:'todoCol',sub:TODO_ID,id:c.id,col:r.dataset.col,d:OGGI},'Spostata in '+COL_TODO.find(x=>x[0]===r.dataset.col)[1])})})}}};
+const TAV_T=[['blu','#2563EB','Blu'],['verde','#15803D','Verde'],['grafite','#475569','Grafite'],['sabbia','#9A5B22','Sabbia'],['viola','#6D28D9','Viola'],['contrasto','#000','Alto contrasto']];
 PAGINE.imp=()=>{const c=cfg();
   return{t:'Collegamento',h:`${syncBox()}<div class="card"><div class="riga"><div class="grow">Account<div class="sub">${esc(ACCOUNT?ACCOUNT.username:PROVA?'prova locale':'—')}</div></div></div>
     <div class="riga"><div class="grow">File dei dati<div class="sub">${esc((c.percorso||'')+'/gestionale.json')}</div></div><button class="link" id="i-file">Cambia</button></div>
     <div class="riga"><div class="grow">Modifiche in attesa<div class="sub">${OPS.length?OPS.length+' da salvare su OneDrive':'nessuna'}</div></div><button class="link" id="i-sync">Sincronizza</button></div>
     <div class="riga"><div class="grow">Ultima sincronizzazione<div class="sub">${ultimaSync?new Date(ultimaSync).toLocaleString('it-IT'):'mai'}</div></div></div></div>
     <div class="sub">Il telefono non tiene un archivio suo: ogni modifica finisce nello stesso gestionale.json usato dal PC. Sul PC Quadro la vede quando torni sulla sua finestra.</div>
+    <div class="card"><div class="hd">Colori</div><div class="pal-l">${TAV_T.map(([k,col,n])=>`<button data-pal="${k}" class="${(document.documentElement.dataset.pal||'blu')===k?'on':''}"><span class="pal-p" style="background:${col}"></span>${n}</button>`).join('')}</div></div>
     <button class="btn sec" id="i-esci">Esci dall'account</button>`,
-    dopo:()=>{$('i-sync').onclick=sincronizza;$('i-file').onclick=()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate: cambiando file si perdono. Continuo?'))return;const x=cfg();delete x.itemId;salvaCfg(x);OPS=[];salvaOps();G=null;RAW=null;vai('oggi')};
+    dopo:()=>{document.querySelectorAll('.pal-l [data-pal]').forEach(b=>b.onclick=()=>{const v=b.dataset.pal;try{localStorage.setItem('tel-pal',v)}catch(e){}document.documentElement.dataset.pal=v;vai('altro','imp')});$('i-sync').onclick=sincronizza;$('i-file').onclick=()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate: cambiando file si perdono. Continuo?'))return;const x=cfg();delete x.itemId;salvaCfg(x);OPS=[];salvaOps();G=null;RAW=null;vai('oggi')};
       $('i-esci').onclick=async()=>{if(OPS.length&&!confirm('Ci sono modifiche non ancora salvate. Uscire lo stesso?'))return;OPS=[];salvaOps();await idbSet('dati',null);await idbSet('cif-key',null);const x=cfg();delete x.itemId;salvaCfg(x);if(MSAL&&ACCOUNT)MSAL.logoutRedirect({account:ACCOUNT});else location.reload()}}}};
 
 /* ---------- avvio ---------- */
