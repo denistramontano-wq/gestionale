@@ -223,7 +223,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.14.0';
+const VER_TEL='t0.18.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -566,8 +566,8 @@ function saldo(id,fino){const c=contoDi(id);if(!c)return 0;const b=c.base;if(b&&
     else if(m.t==='t'){if(m.conto===id)s-=+m.imp;if(m.conto2===id)s+=+(m.imp2!=null?m.imp2:m.imp)}});return r2(s)}
 function totMese(ym){let e=0,u=0;if(!SP())return{e,u};SP().mov.forEach(m=>{if(!m.d.startsWith(ym))return;if(m.t==='e')e+=impB(m);else if(m.t==='u')u+=impB(m)});return{e:r2(e),u:r2(u)}}
 const FSTEP={m:1,b:2,t:3,s:6,a:12};
-function occ(r,k){const[y,m,d]=r.da.split('-').map(Number);if(r.f==='w')return iso(new Date(y,m-1,d+7*k));const t=(m-1)+k*(FSTEP[r.f]||1),yy=y+Math.floor(t/12),mm=t%12;return yy+'-'+pad(mm+1)+'-'+pad(Math.min(d,new Date(yy,mm+1,0).getDate()))}
-function spNext(days){const L=dAdd(OGGI,days),out=[];((SP()&&SP().ric)||[]).forEach(r=>{if(r.off||!r.da)return;for(let k=r.k||0,g=0;g<60;k++,g++){if(r.rate&&k>=r.rate)break;const dt=occ(r,k);if((r.fine&&dt>r.fine)||dt>L)break;if(dt>OGGI)out.push({d:dt,r,k})}});return out.sort((a,b)=>a.d<b.d?-1:1)}
+function occ(r,k){const[y,m,d]=r.da.split('-').map(Number);if(r.f==='g')return iso(new Date(y,m-1,d+k));if(r.f==='w')return iso(new Date(y,m-1,d+7*k));const t=(m-1)+k*(FSTEP[r.f]||1),yy=y+Math.floor(t/12),mm=t%12;return yy+'-'+pad(mm+1)+'-'+pad(Math.min(d,new Date(yy,mm+1,0).getDate()))}
+function spNext(days){const L=dAdd(OGGI,days),out=[];((SP()&&SP().ric)||[]).forEach(r=>{if(r.off||!r.da)return;for(let k=r.k||0,g=0;g<400;k++,g++){if(r.rate&&k>=r.rate)break;const dt=occ(r,k);if((r.fine&&dt>r.fine)||dt>L)break;if(dt>OGGI)out.push({d:dt,r,k})}});return out.sort((a,b)=>a.d<b.d?-1:1)}
 const colCat=c=>c?c.col:'#64748B';
 const iniz=n=>((String(n||'').match(/\p{L}|\d/u)||['?'])[0]).toUpperCase();
 const catIco=(c,t)=>`<span class="ci" style="background:${esc(t==='t'?'#64748B':colCat(c))}">${esc(t==='t'?'⇄':iniz(c&&c.n))}</span>`;
@@ -619,7 +619,8 @@ function tutteScadenze(){const L=[];
   (G.scad||[]).forEach(x=>{if(!x.fatta)L.push({d:x.d,n:x.n,sub:x.note||'',o:'lib',imp:x.imp!=null&&x.imp!==''?+x.imp:null})});
   Object.entries(G.sub||{}).forEach(([id,D])=>{if(D.tipo==='scad')(D.voci||[]).forEach(v=>{if(!v.fatta)L.push({d:v.d,n:v.n,sub:'',o:'lib',imp:v.imp!=null?+v.imp:null})});
     if(D.tipo==='todo')(D.card||[]).forEach(c=>{if(c.d&&c.col!=='fatte')L.push({d:c.d,n:c.t,sub:'cosa da fare',o:'lib',imp:null})})});
-  if(SP())spNext(45).forEach(o=>{if(o.r.t==='e')return;L.push({d:o.d,n:o.r.n+(o.r.rate?' (rata '+(o.k+1)+'/'+o.r.rate+')':''),sub:(contoDi(o.r.conto)||{}).n||'',o:'ric',imp:+o.r.imp})});
+  /* t0.17.0: saldo del conto dopo il pagamento (movimenti registrati fino a quel giorno + pagamenti in programma fino a questo, entrate comprese) */
+  if(SP()){const nx=spNext(45);nx.forEach((o,i)=>{if(o.r.t==='e')return;const c=contoDi(o.r.conto);let sd=null;if(c){sd=saldo(c.id,o.d);for(let j=0;j<=i;j++)sd+=deltaConto(nx[j].r,c.id);sd=r2(sd)}L.push({d:o.d,n:o.r.n+(o.r.rate?' (rata '+(o.k+1)+'/'+o.r.rate+')':''),sub:(c||{}).n||'',o:'ric',imp:+o.r.imp,sd})})}
   return L.filter(x=>x.d).sort((a,b)=>a.d<b.d?-1:1)}
 const ORIG={bol:['zap','var(--bol)'],doc:['file','var(--doc)'],gar:['car','var(--gar)'],ric:['receipt','var(--spe)'],lib:['cal','#475569']};
 function stScad(d){const n=giorniTra(OGGI,d);if(n<0)return `<span class="stato s-err">scaduta</span>`;if(n===0)return '<span class="stato s-err">oggi</span>';
@@ -632,7 +633,7 @@ function applicaOp(x,o){
     case 'mov':if(sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);break;
     case 'movMod':{const m=sp&&sp.mov.find(m=>m.id===o.id);if(m){Object.assign(m,o.m);if(m.t!=='t'){delete m.conto2;delete m.imp2}else if(o.m.imp2==null)delete m.imp2;if(m.src&&m.src.startsWith('b:'))m.man=true}break}
     case 'movDel':if(sp){const m=sp.mov.find(m=>m.id===o.id);if(m&&m.src&&m.src.startsWith('b:')){sp.stipDel=sp.stipDel||[];sp.stipDel.push(m.src.slice(2))}sp.mov=sp.mov.filter(m=>m.id!==o.id)}break;
-    case 'rif':x.gar=x.gar||{veic:[],rif:[]};if(!x.gar.rif.some(r=>r.id===o.r.id))x.gar.rif.push(o.r);if(o.m&&sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);break;
+    case 'rif':x.gar=x.gar||{veic:[],rif:[]};if(!x.gar.rif.some(r=>r.id===o.r.id))x.gar.rif.push(o.r);if(o.m&&sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);(o.ms||[]).forEach(z=>{if(sp&&!sp.mov.some(m=>m.id===z.id))sp.mov.push(z)});break;
     case 'giorno':if(x.ore){x.ore.days=x.ore.days||{};if(o.rec)x.ore.days[o.d]=o.rec;else delete x.ore.days[o.d];x.ore._ts=o.ts}break;
     case 'bolPag':{const b=x.bol&&x.bol.bol.find(b=>b.id===o.id);if(b)b.pag=o.d;break}
     case 'todo':{x.sub=x.sub||{};const D=x.sub[o.sub]||(x.sub[o.sub]={tipo:'todo',card:[]});D.card=D.card||[];if(!D.card.some(c=>c.id===o.c.id))D.card.push(o.c);break}
@@ -868,7 +869,7 @@ VISTE.oggi=()=>{
       ${S.length?S.map(rigaScad).join(''):'<div class="vuoto">Niente in scadenza.</div>'}</div>
     ${SP()?`<div class="card"><div class="hd">${ic('receipt','i s')}Ultime spese<span class="dx"><button class="link" onclick="UI.speSeg='mov';vai('spese')">Tutte</button></span></div>${ult.map(rigaMov).join('')||'<div class="vuoto">Nessun movimento.</div>'}</div>`:''}`}};
 function rigaScad(s){const[icn,col]=ORIG[s.o]||ORIG.lib;
-  return `<div class="riga ${s.o==='bol'?'click':''}" ${s.o==='bol'?`data-bol="${esc(s.ref)}" onclick="schedaBolletta(this.dataset.bol)"`:''}><span class="ci" style="background:${col}">${ic(icn,'i s')}</span><div class="grow"><div class="ell">${esc(s.n)}</div><div class="sub">${fDb(s.d)}${s.sub?' · '+esc(s.sub):''}</div></div>${s.imp!=null?`<b class="num">${eur(s.imp)}</b>`:''}${stScad(s.d)}</div>`}
+  return `<div class="riga ${s.o==='bol'?'click':''}" ${s.o==='bol'?`data-bol="${esc(s.ref)}" onclick="schedaBolletta(this.dataset.bol)"`:''}><span class="ci" style="background:${col}">${ic(icn,'i s')}</span><div class="grow"><div class="ell">${esc(s.n)}</div><div class="sub">${fDb(s.d)}${s.sub?' · '+esc(s.sub):''}${s.sd!=null?' · dopo <span style="color:'+(s.sd<0?'var(--err)':'inherit')+'">'+eur(s.sd)+'</span>':''}</div></div>${s.imp!=null?`<b class="num">${eur(s.imp)}</b>`:''}${stScad(s.d)}</div>`}
 function rigaMov(m){const c=catDi(m.cat);
   return `<div class="riga click" data-mov="${esc(m.id)}" onclick="schedaMov(this.dataset.mov)">${catIco(c,m.t)}<div class="grow"><div class="ell">${esc(m.note||'—')}</div><div class="sub">${fDb(m.d)} · ${esc(m.t==='t'?'trasferimento':nomeCat(c)||(contoDi(m.conto)||{}).n||'')}${docMovT(m)?' · '+ic('file','i s')+' fattura':''}</div></div><b class="num ${m.t==='e'?'su':''}">${m.t==='e'?'+':m.t==='u'?'−':''}${fv(m.imp,valC(m.conto))}</b></div>`}
 
@@ -1044,31 +1045,57 @@ function schedaMov(id){const m=SP().mov.find(x=>x.id===id);if(!m)return;
     <div class="sub">${m.ric?'Creato da una spesa ricorrente':s.startsWith('rif:')?'Creato da un rifornimento del Garage':s.startsWith('fondo:')?'Creato da un versamento al fondo pensione':modulo?'Creato da una riga di un modulo (visita, manutenzione…)':'Stipendio automatico dalla busta paga'}: si modifica dal PC.</div>`)}
 
 /* ---------- Rifornimento ---------- */
+/* marche e carburanti: stessa base del PC + quelli aggiunti sul PC (G.gar.distr/carb) + quelli già usati */
+const DISTR_BASE_T=['Enilive (Eni)','Q8','IP','Esso','Tamoil','Shell','TotalEnergies','Repsol','Costantin','Beyfin','Giap','Europam','Sarni','Retitalia','Keropetrol','Petrol Company','Ego','Enercoop (Coop)','Conad','Carrefour','Esselunga','Auchan','Pompa bianca'];
+const CARB_BASE_T=['Benzina 95','Benzina 95 E10','Benzina 98','Benzina 100 ottani','Diesel','Diesel premium','HVO (diesel bio)','GPL','Metano','Ricarica elettrica'];
+const distrLT=()=>{const g=GAR(),no=g.distrNo||[];return[...new Set(DISTR_BASE_T.concat(g.distr||[],g.rif.map(r=>r.distr).filter(Boolean)))].filter(x=>!no.includes(x)).sort((a,b)=>a.localeCompare(b,'it'))};
+const carbLT=()=>{const g=GAR();return[...new Set(CARB_BASE_T.concat(g.carb||[],g.rif.map(r=>r.carbT).filter(Boolean)))]};
+const carbPredT=vid=>{const u=rifVeic(vid).filter(r=>r.carbT).pop();if(u)return u.carbT;const a=((veicDi(vid)||{}).carb||'').toLowerCase();
+  return /diesel|gasolio/.test(a)?'Diesel':/gpl/.test(a)?'GPL':/metano/.test(a)?'Metano':/elettric/.test(a)?'Ricarica elettrica':/benzin|ibrid/.test(a)?'Benzina 95':''};
 function formRif(pre){pre=pre||{};const V=GAR().veic;if(!V.length){toast('Aggiungi i veicoli nel Garage dal PC');return}
   const ult=GAR().rif.slice().sort((a,b)=>a.d<b.d?1:-1)[0],v0=pre.veic||(ult&&veicDi(ult.veic)?ult.veic:V[0].id);
   const vals=[VB()].concat((((SP()&&SP().val)||{}).list||[]).map(l=>l.c)).filter((x,i,a)=>x&&a.indexOf(x)===i);
   const v=foglio('Rifornimento',`<div class="chips" id="r-veic">${V.map(x=>`<button type="button" class="chip ${x.id===v0?'on':''}" data-v="${esc(x.id)}">${esc((x.modello||x.marca)+' · '+(x.targa||''))}</button>`).join('')}</div>
     <div class="campi"><label class="cmp">Data<input class="campo" type="date" id="r-d" value="${OGGI}"></label><label class="cmp">Km<input class="campo" type="number" inputmode="numeric" id="r-km" min="0"></label>
-      <label class="cmp" id="r-pll">Prezzo al litro<input class="campo" type="number" inputmode="decimal" step="0.001" min="0" id="r-pl"></label><label class="cmp" id="r-impl">Importo<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="r-imp" value="${pre.imp!=null?pre.imp:''}"></label>
+      <label class="cmp" id="r-impl">Importo<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="r-imp" value="${pre.imp!=null?pre.imp:''}"></label><label class="cmp" id="r-ql">Litri<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="r-l"></label>
+      <label class="cmp" id="r-pll">Prezzo al litro<input class="campo" type="number" inputmode="decimal" step="0.001" min="0" id="r-pl"></label>
       <div class="calc cmp pieno" id="r-q"></div>
-      <label class="cmp">Valuta<select class="campo" id="r-val">${vals.map(x=>`<option ${x===((ult&&ult.val)||VB())?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="cmp">Note<input class="campo" id="r-n" placeholder="distributore"></label>
-      ${SP()?`<label class="chk pieno"><input type="checkbox" id="r-sp" checked>Anche come uscita nelle spese</label><label class="cmp pieno" id="r-cl">Conto<select class="campo" id="r-c">${optConti((ult&&ult.conto)||contoPred())}</select></label>`:''}</div><div class="errore" id="r-err"></div>`,
+      <label class="cmp">Carburante<input class="campo" id="r-cb" list="r-cbl" value="${esc(carbPredT(v0))}"><datalist id="r-cbl">${carbLT().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label class="cmp">Distributore<input class="campo" id="r-ds" list="r-dsl" value="${esc((ult&&ult.distr)||'')}" placeholder="scegli o scrivi"><datalist id="r-dsl">${distrLT().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label class="cmp">Valuta<select class="campo" id="r-val">${vals.map(x=>`<option ${x===((ult&&ult.val)||VB())?'selected':''}>${esc(x)}</option>`).join('')}</select></label><label class="cmp">Note<input class="campo" id="r-n"></label>
+      ${SP()?`<label class="chk pieno"><input type="checkbox" id="r-sp" checked>Anche come uscita nelle spese</label><label class="cmp pieno" id="r-cl">Conto<select class="campo" id="r-c">${optConti((ult&&ult.conto)||contoPred())}</select></label><div class="cmp pieno" id="r-split"><div id="r-parti"></div><button type="button" class="link" id="r-padd">+ Pagato in parte con un altro conto</button><div class="sub" id="r-pmain"></div></div>`:''}</div><div class="errore" id="r-err"></div>`,
     `<button class="btn" id="r-ok">${ic('check','i s')}Salva</button>`);
-  const q=id=>v.querySelector('#'+id);let veic=v0;
-  const agg=()=>{const x=veicDi(veic),u=uCarb(x),va=q('r-val').value,sim=va==='EUR'?'€':va,pl=parseFloat(q('r-pl').value),imp=parseFloat(q('r-imp').value);
-    q('r-pll').firstChild.textContent=`Prezzo al ${u==='l'?'litro':u} (${sim})`;q('r-impl').firstChild.textContent=`Importo (${sim})`;
+  const q=id=>v.querySelector('#'+id);let veic=v0,fonte='q',cbTuo=false;
+  /* t0.15.0: scrivi i litri e il prezzo al litro si calcola (o il prezzo e si calcolano i litri) */
+  const calc=()=>{const imp=parseFloat(q('r-imp').value),pl=parseFloat(q('r-pl').value),l=parseFloat(q('r-l').value);if(!(imp>0))return null;
+    if(fonte==='q'&&l>0)return{q:Math.round(l*100)/100,pl:Math.round(imp/l*1000)/1000};if(pl>0)return{q:Math.round(imp/pl*100)/100,pl};if(l>0)return{q:Math.round(l*100)/100,pl:Math.round(imp/l*1000)/1000};return null};
+  const agg=e=>{const t=e&&e.target&&e.target.id;if(t==='r-pl')fonte='p';if(t==='r-l')fonte='q';if(t==='r-cb')cbTuo=true;
+    const x=veicDi(veic),u=uCarb(x),va=q('r-val').value,sim=va==='EUR'?'€':va,c=calc();
+    if(c&&e&&/^r-(pl|l|imp)$/.test(t)){if(fonte==='q')q('r-pl').value=c.pl;else q('r-l').value=c.q}
+    q('r-pll').firstChild.textContent=`Prezzo al ${u==='l'?'litro':u} (${sim})`;q('r-impl').firstChild.textContent=`Importo (${sim})`;q('r-ql').firstChild.textContent=u==='l'?'Litri':'Quantità ('+u+')';
     const prec=rifVeic(veic).filter(r=>r.km!=null&&r.km!=='').pop();q('r-km').placeholder=prec?'ultimi: '+NF0.format(prec.km):'';
-    const km=parseFloat(q('r-km').value),qq=pl>0&&imp>0?Math.round(imp/pl*100)/100:null,dk=prec&&km>+prec.km?km-prec.km:null;
-    q('r-q').innerHTML=qq?`Quantità: <b>${NF.format(qq)} ${u}</b>${dk?` · percorsi ${NF0.format(dk)} km · <b>${NF1.format(dk/qq)} km/${u}</b>`:''}`:'La quantità si calcola da sola: importo ÷ prezzo al litro.';
-    if(q('r-cl'))q('r-cl').style.display=q('r-sp').checked?'':'none'};
-  q('r-veic').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;veic=b.dataset.v;q('r-veic').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));agg()};
+    const km=parseFloat(q('r-km').value),qq=c?c.q:null,dk=prec&&km>+prec.km?km-prec.km:null;
+    q('r-q').innerHTML=c?`${fonte==='q'?`Prezzo al ${u==='l'?'litro':u}: <b>${c.pl.toLocaleString('it-IT',{minimumFractionDigits:3,maximumFractionDigits:3})} ${esc(sim)}</b>`:`Quantità: <b>${NF.format(qq)} ${u}</b>`}${dk?` · percorsi ${NF0.format(dk)} km · <b>${NF1.format(dk/qq)} km/${u}</b>`:''}`:'Scrivi importo e litri: il prezzo al litro si calcola da solo.';
+    if(q('r-cl')){const on=q('r-sp').checked;q('r-cl').style.display=on?'':'none';q('r-split').style.display=on?'':'none';const P=parti(),tp=P.reduce((s,p)=>s+p.imp,0),imp=parseFloat(q('r-imp').value)||0;
+      q('r-pmain').innerHTML=P.length?'Sul conto principale: <b style="color:'+(imp-tp<=0?'var(--err)':'inherit')+'">'+NF.format(r2(imp-tp))+' '+esc(sim)+'</b>':''}};
+  /* t0.18.0: pagamento diviso su più conti: ogni parte è un'uscita a sé, il conto principale paga il resto */
+  const parti=()=>[...v.querySelectorAll('#r-parti .rp')].map(e=>({conto:e.querySelector('select').value,imp:r2(parseFloat(String(e.querySelector('input').value).replace(',','.'))||0)})).filter(p=>p.imp>0);
+  if(q('r-padd'))q('r-padd').onclick=()=>{const usati=new Set([q('r-c').value].concat(parti().map(p=>p.conto))),lib=SP().conti.find(c=>!usati.has(c.id)),e=document.createElement('div');e.className='rp';e.style.cssText='display:flex;gap:6px;margin:6px 0;align-items:center';
+    e.innerHTML='<select class="campo" style="flex:1">'+optConti(lib?lib.id:SP().conti[0].id)+'</select><input class="campo" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Importo" style="width:110px"><button type="button" class="link" style="padding:6px">✕</button>';
+    e.querySelector('button').onclick=()=>{e.remove();agg()};q('r-parti').appendChild(e);e.querySelector('input').focus()};
+  q('r-veic').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;veic=b.dataset.v;q('r-veic').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(!cbTuo)q('r-cb').value=carbPredT(veic);agg()};
   v.oninput=agg;v.onchange=agg;agg();
-  q('r-ok').onclick=()=>{const pl=parseFloat(q('r-pl').value),imp=parseFloat(q('r-imp').value),kmv=q('r-km').value;
-    if(!(pl>0)){q('r-err').textContent='Scrivi il prezzo al litro';return}if(!(imp>0)){q('r-err').textContent='Scrivi l\'importo';return}
-    const r={id:nid('rf'),d:q('r-d').value||OGGI,veic,km:kmv!==''?Math.round(+kmv):null,pl,val:q('r-val').value,imp:r2(imp),q:Math.round(imp/pl*100)/100};if(q('r-n').value.trim())r.note=q('r-n').value.trim();
-    let m=null;if(SP()&&q('r-sp').checked){const conto=q('r-c').value,vc=valC(conto),x=veicDi(veic);r.conto=conto;lsSet('tel-conto',conto);
-      m={id:nid('mv'),t:'u',d:r.d,imp:vc===r.val?r.imp:r2(daBase(tb(r.imp,r.val),vc)),conto,cat:catRif(),note:'Rifornimento '+((x&&(x.modello||x.marca))||'')+(r.note?' · '+r.note:''),src:'rif:'+r.id};r.mov=m.id}
-    v.remove();aggiungiOp({k:'rif',r,m},'Rifornimento salvato: '+NF.format(r.q)+' '+uCarb(veicDi(veic)))}}
+  q('r-ok').onclick=()=>{const imp=parseFloat(q('r-imp').value),kmv=q('r-km').value,c=calc();
+    if(!(imp>0)){q('r-err').textContent='Scrivi l\'importo';return}if(!c){q('r-err').textContent='Scrivi i litri oppure il prezzo al litro';return}
+    const r={id:nid('rf'),d:q('r-d').value||OGGI,veic,km:kmv!==''?Math.round(+kmv):null,pl:c.pl,val:q('r-val').value,imp:r2(imp),q:c.q};if(fonte==='q')r.qm=1;if(q('r-n').value.trim())r.note=q('r-n').value.trim();
+    const ds=q('r-ds').value.trim().replace(/\s+/g,' '),cb=q('r-cb').value.trim().replace(/\s+/g,' ');
+    if(ds)r.distr=distrLT().find(x=>x.toLowerCase()===ds.toLowerCase())||ds;if(cb)r.carbT=carbLT().find(x=>x.toLowerCase()===cb.toLowerCase())||cb;
+    let m=null;const ms=[];if(SP()&&q('r-sp').checked){const conto=q('r-c').value,x=veicDi(veic),P=parti(),tp=r2(P.reduce((s,p)=>s+p.imp,0));
+      if(P.some(p=>p.conto===conto)){q('r-err').textContent='Per le parti scegli conti diversi da quello principale';return}if(tp>=r.imp){q('r-err').textContent='Le parti sugli altri conti arrivano all\'importo totale';return}
+      const inC=(i,c)=>{const vc=valC(c);return vc===r.val?r2(i):r2(daBase(tb(i,r.val),vc))};r.conto=conto;lsSet('tel-conto',conto);
+      m={id:nid('mv'),t:'u',d:r.d,imp:inC(r.imp-tp,conto),conto,cat:catRif(),note:'Rifornimento '+((x&&(x.modello||x.marca))||'')+(r.distr?' · '+r.distr:'')+(r.note?' · '+r.note:''),src:'rif:'+r.id};r.mov=m.id;
+      P.forEach(p=>ms.push({...m,id:nid('mv'),imp:inC(p.imp,p.conto),conto:p.conto,note:m.note+' · parte'}));if(P.length)r.parti=P}
+    v.remove();aggiungiOp({k:'rif',r,m,ms},'Rifornimento salvato: '+NF.format(r.q)+' '+uCarb(veicDi(veic)))}}
 
 /* ---------- menu + ---------- */
 function menuPiu(){const v=foglio('Aggiungi',`<div class="card">
@@ -1304,13 +1331,59 @@ VISTE.altro=()=>{const S=tutteScadenze().filter(s=>s.d<=dAdd(OGGI,30)).length,bp
       ${G.inv&&((G.inv.titoli||[]).length||contoInvT())?voce('inv','chart','#0369A1','Investimenti',(()=>{const S=statoContoInvT();if(S&&!INVT().op.length)return esc(S.c.n)+' '+eur(S.val)+' · '+(S.gl>=0?'+':'−')+eur(Math.abs(S.gl));const P=portafoglioT();return eur(P.V)+' · '+(P.gl>=0?'+':'−')+eur(Math.abs(P.gl))})()):''}
       ${voce('isee','users','#7C3AED','ISEE',(()=>{const A=annoIseeDef(),S=((G.isee&&G.isee.anni)||{})[A];return S&&S.valore!=null?'ISEE '+A+': '+eur(S.valore):'ISEE '+A+': '+(S&&S.stato==='dsu'?'DSU presentata':'da preparare')})())}
       ${voce('imp','cog','#64748B','Collegamento',esc(cfg().percorso||'OneDrive'))}</div>
+    ${modsT().length?`<div class="card"><div class="hd">I tuoi moduli</div>${modsT().map(m=>{const n=scadModT(m).filter(x=>x.d<=dAdd(OGGI,30)).length;return `<div class="riga click" data-mod="${esc(m.id)}"><span class="ci" style="background:${esc(m.col||'#475569')}">${ic('folder','i s')}</span><div class="grow">${esc(m.n)}<div class="sub">${m.sub.length} sottomoduli${n?' · '+n+' scadenze entro 30 giorni':''}</div></div>${ic('right','i s')}</div>`}).join('')}</div>`:''}
     ${SP()?catMese():''}${syncBox()}
     <div class="card"><div class="riga">${ic('refresh')}<div class="grow">App<div class="sub">versione ${VER_TEL}${NUOVA?' · disponibile la '+esc(NUOVA):''}</div></div>
       ${NUOVA?`<button class="btn pic" data-aggiorna onclick="aggiornaApp()">${ic('refresh','i s')}<span>Aggiorna l'app</span></button>`:`<button class="btn sec pic" id="a-ver">${ic('refresh','i s')}<span>Controlla aggiornamenti</span></button>`}</div></div>`,
-    dopo:()=>{if($('a-ver'))$('a-ver').onclick=()=>verificaAggiornamento($('a-ver'));document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>vai('altro',el.dataset.p));const i=$('q');i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim()){UI.docQ=i.value.trim();vai('altro','cerca')}}}}};
+    dopo:()=>{if($('a-ver'))$('a-ver').onclick=()=>verificaAggiornamento($('a-ver'));document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>vai('altro',el.dataset.p));document.querySelectorAll('[data-mod]').forEach(el=>el.onclick=()=>{UI.modId=el.dataset.mod;vai('altro','mod')});const i=$('q');i.onkeydown=e=>{if(e.key==='Enter'&&i.value.trim()){UI.docQ=i.value.trim();vai('altro','cerca')}}}}};
 function catMese(){const ym=ymOf(OGGI),o={};SP().mov.forEach(m=>{if(m.t!=='u'||!m.d.startsWith(ym))return;o[m.cat||'']=(o[m.cat||'']||0)+impB(m)});
   const L=Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,6),mx=L.length?L[0][1]:1;
   return `<div class="card"><div class="hd">Categorie di ${MESI[+ym.slice(5)-1]}</div>${L.map(([id,v])=>{const c=catDi(id);return `<div class="riga" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(nomeCat(c)||'Senza categoria')}</span><b>${eur(v)}</b></div><div class="bar"><i style="width:${Math.max(2,v/mx*100)}%;background:${esc(colCat(c))}"></i></div></div>`}).join('')||'<div class="vuoto">Nessuna uscita.</div>'}</div>`}
+/* t0.16.0: moduli personali (Salute, Casa…) con la loro panoramica, solo lettura */
+const modsT=()=>((G.mod&&G.mod.mods)||[]).filter(m=>!((G.mod.nasc||[]).includes(m.id))&&(m.sub||[]).length);
+function valCampoT(c,v){if(v==null||v==='')return '';if(c.t==='persona')return ((personeT().find(p=>p.id===v)||{}).n)||'';if(c.t==='veicolo'){const x=veicDi(v);return x?(x.modello||x.marca||x.targa||''):''}
+  if(c.t==='rif'){const R=G.sub&&G.sub[c.rif],r=R&&(R.righe||[]).find(x=>x.id===v),t=R&&(R.campi||[]).find(x=>x.t==='testo');return r&&t?String(r[t.k]||''):''}
+  if(c.t==='importo')return eur(v);if(c.t==='data'||c.t==='scadenza')return fD(v);if(c.t==='sino')return v?'sì':'';return String(v)}
+const titoloRigaT=(D,r)=>{const C=D.campi||[],t=C.find(c=>c.t==='testo')||C.find(c=>c.t==='rif'||c.t==='persona'||c.t==='veicolo');return t?valCampoT(t,r[t.k]):''};
+function infoSubT(D){if(!D||!D.tipo)return 'da impostare';const n=x=>NF0.format(x);
+  if(D.tipo==='elenco'){const R=D.righe||[],cd=(D.campi||[]).find(c=>c.t==='data'),u=cd&&R.map(r=>r[cd.k]).filter(d=>d&&d<=OGGI).sort().pop();return R.length?n(R.length)+(R.length===1?' voce':' voci')+(u?' · ultima '+fDb(u):''):'vuoto'}
+  if(D.tipo==='val'){const u=(D.righe||[]).slice().sort((a,b)=>a.d<b.d?-1:1).pop();return u?NF1.format(u.v)+(D.u?' '+D.u:'')+' · '+fDb(u.d):'nessuna lettura'}
+  if(D.tipo==='scad'){const A=(D.voci||[]).filter(v=>!v.fatta).sort((a,b)=>a.d<b.d?-1:1);return A.length?n(A.length)+' da fare · prossima '+fDb(A[0].d):'nessuna scadenza'}
+  if(D.tipo==='cal'){const E=(D.ev||[]).filter(e=>e.d>=OGGI).sort((a,b)=>a.d<b.d?-1:1);return E.length?'prossimo: '+(E[0].t||'')+' · '+fDb(E[0].d):'nessun appuntamento'}
+  if(D.tipo==='todo'){const A=(D.card||[]).filter(c=>c.col!=='fatte');return A.length?n(A.length)+' da fare':'niente da fare'}
+  if(D.tipo==='esami'){const E=D.es||[];return E.length?n(E.length)+' esami':'nessun esame'}
+  if(D.tipo==='file'){const L=D.file||[];return L.length?n(L.length)+' file':'nessun file'}
+  if(D.tipo==='note')return (D.testo||'').trim()?'note scritte':'vuote';if(D.tipo==='pw')return 'protetta da password (solo sul PC)';return ''}
+/* scadenze di un modulo: scadenze, cose da fare con data e campi «scadenza» delle tabelle (non quelle già superate da una riga più recente) */
+function scadModT(m){const L=[];(m.sub||[]).forEach(s=>{const D=G.sub&&G.sub[s.id];if(!D)return;
+  if(D.tipo==='scad')(D.voci||[]).forEach(v=>{if(!v.fatta)L.push({d:v.d,n:v.n,sub:s.n,o:'lib',imp:v.imp!=null?+v.imp:null})});
+  if(D.tipo==='todo')(D.card||[]).forEach(c=>{if(c.d&&c.col!=='fatte')L.push({d:c.d,n:c.t,sub:s.n,o:'lib',imp:null})});
+  if(D.tipo!=='elenco')return;const C=D.campi||[],cs=C.filter(c=>c.t==='scadenza'),cd=C.find(c=>c.t==='data'),chi=C.filter(c=>c.t==='rif'||c.t==='persona'||c.t==='veicolo'),tit=C.find(c=>c.t==='testo');
+  const sup=r=>cd&&r[cd.k]&&(D.righe||[]).some(y=>y!==r&&y[cd.k]>r[cd.k]&&chi.every(x=>y[x.k]===r[x.k])&&(!tit||String(y[tit.k]||'').toLowerCase()===String(r[tit.k]||'').toLowerCase()));
+  (D.righe||[]).forEach(r=>cs.forEach(c=>{if(r[c.k]&&!sup(r)){const w=chi.map(x=>valCampoT(x,r[x.k])).filter(Boolean).join(', ');L.push({d:r[c.k],n:(w?w+' · ':'')+(tit&&r[tit.k]?r[tit.k]+' · ':'')+c.n,sub:s.n,o:'lib',imp:null})}}))});
+  return L.sort((a,b)=>a.d<b.d?-1:1)}
+PAGINE.mod=()=>{const m=modsT().find(x=>x.id===UI.modId);if(!m)return{t:'Modulo',h:'<div class="vuoto">Modulo non trovato.</div>'};
+  const y=OGGI.slice(0,4),SC=scadModT(m),scad=SC.filter(x=>x.d<OGGI),pross=SC.filter(x=>x.d>=OGGI&&x.d<=dAdd(OGGI,90)),e30=SC.filter(x=>x.d>=OGGI&&x.d<=dAdd(OGGI,30)).length;
+  let spY=0;const ult=[];
+  m.sub.forEach(s=>{const D=G.sub&&G.sub[s.id];if(!D||D.tipo!=='elenco')return;const C=D.campi||[],cd=C.find(c=>c.t==='data'),ci=C.find(c=>c.t==='importo'&&!/rimbors|premio|massimal|valore|stipend|entrat|incass/i.test(c.n));
+    (D.righe||[]).forEach(r=>{const d=cd&&r[cd.k];if(d&&d.startsWith(y)&&d<=OGGI&&ci&&+r[ci.k])spY+=+r[ci.k];if(d&&d<=OGGI)ult.push({d,s,t:titoloRigaT(D,r),imp:ci&&+r[ci.k]?+r[ci.k]:null})})});
+  ult.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0);
+  const num=(l,v)=>`<div class="riga"><div class="grow">${l}</div><b>${v}</b></div>`;
+  const h=`<div class="card">${spY?num('Spese '+y,eur(r2(spY))):''}${num('Scadenze nei prossimi 30 giorni',e30+(scad.length?' <span class="stato s-err">'+scad.length+(scad.length===1?' scaduta':' scadute')+'</span>':''))}${num('Registrazioni',ult.length)}</div>
+    <div class="card"><div class="hd">Scadenze</div>${scad.concat(pross).slice(0,10).map(rigaScad).join('')||'<div class="vuoto">Nessuna scadenza nei prossimi 90 giorni.</div>'}</div>
+    ${ult.length?`<div class="card"><div class="hd">Ultime registrazioni</div>${ult.slice(0,8).map(u=>`<div class="riga"><div class="grow"><div class="ell">${esc(u.t||'—')}</div><div class="sub">${fDb(u.d)} · ${esc(u.s.n)}</div></div>${u.imp!=null?`<b class="num">${eur(u.imp)}</b>`:''}</div>`).join('')}</div>`:''}
+    <div class="card"><div class="hd">Sottomoduli</div>${m.sub.map(s=>`<div class="riga click" data-sub="${esc(s.id)}"><div class="grow">${esc(s.n)}<div class="sub">${esc(infoSubT(G.sub&&G.sub[s.id]))}</div></div>${ic('right','i s')}</div>`).join('')}</div>`;
+  return{t:m.n,h,dopo:()=>document.querySelectorAll('[data-sub]').forEach(el=>el.onclick=()=>schedaSubT(m,el.dataset.sub))}};
+/* un sottomodulo in lettura: le ultime righe, letture o scadenze */
+function schedaSubT(m,id){const s=m.sub.find(x=>x.id===id),D=G.sub&&G.sub[id];if(!s||!D)return;let h='';
+  if(D.tipo==='elenco'){const C=D.campi||[],cd=C.find(c=>c.t==='data'),R=(D.righe||[]).slice().sort((a,b)=>cd?String(b[cd.k]||'').localeCompare(String(a[cd.k]||'')):0).slice(0,30);
+    h=R.map(r=>{const t=titoloRigaT(D,r),det=C.filter(c=>c.t!=='lungo'&&r[c.k]!=null&&r[c.k]!==''&&valCampoT(c,r[c.k])!==t).slice(0,4).map(c=>esc(c.n)+': '+esc(valCampoT(c,r[c.k]))).join(' · ');
+      return `<div class="riga"><div class="grow"><div class="ell">${esc(t||'—')}</div><div class="sub">${det}</div></div></div>`}).join('')||'<div class="vuoto">Nessuna voce.</div>'}
+  else if(D.tipo==='val')h=(D.righe||[]).slice().sort((a,b)=>a.d<b.d?1:-1).slice(0,20).map(r=>`<div class="riga"><div class="grow">${fD(r.d)}</div><b>${NF1.format(r.v)}${D.u?' '+esc(D.u):''}</b></div>`).join('')||'<div class="vuoto">Nessuna lettura.</div>';
+  else if(D.tipo==='scad')h=(D.voci||[]).filter(v=>!v.fatta).sort((a,b)=>a.d<b.d?-1:1).map(v=>rigaScad({d:v.d,n:v.n,sub:'',o:'lib',imp:v.imp!=null?+v.imp:null})).join('')||'<div class="vuoto">Nessuna scadenza.</div>';
+  else if(D.tipo==='note')h=`<div class="riga" style="white-space:pre-wrap;display:block">${esc(D.testo||'')||'<span class="sub">Vuote.</span>'}</div>`;
+  else h=`<div class="vuoto">${esc(infoSubT(D))}. Per vederlo tutto apri Quadro sul PC.</div>`;
+  foglio(esc(m.n+' › '+s.n),`<div class="card">${h}</div>`,'')}
 PAGINE.scad=()=>{const F=UI.scadF,L=tutteScadenze().filter(s=>F==='tutte'||s.o===F||(F==='doc'&&s.o==='gar')),sett=dAdd(OGGI,7);
   const gr=(t,X)=>X.length?`<div class="card"><div class="hd">${t}</div>${X.map(rigaScad).join('')}</div>`:'';
   return{t:'Scadenze',h:`<div class="chips">${[['tutte','Tutte'],['bol','Bollette'],['doc','Documenti'],['ric','Spese fisse'],['lib','Altre']].map(([k,n])=>`<button class="chip ${F===k?'on':''}" data-f="${k}">${n}</button>`).join('')}</div>
