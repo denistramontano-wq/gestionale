@@ -224,7 +224,7 @@
    si applicano le operazioni e si salva con If-Match (se nel frattempo il file è cambiato si riparte dall'ultima versione).
    Così non si perde niente di quello che hai fatto sul PC.
    ===================================================================== */
-const VER_TEL='t0.22.0';
+const VER_TEL='t0.25.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -629,17 +629,27 @@ function stScad(d){const n=giorniTra(OGGI,d);if(n<0)return `<span class="stato s
 
 /* ---------- operazioni (modifiche fatte sul telefono) ---------- */
 function catPrestX(sp,t){const n=t==='u'?'Prestiti dati':'Prestiti restituiti',c=sp.cat.find(c=>c.t===t&&c.n===n);if(c)return c.id;const id='ct'+Date.now().toString(36)+t;sp.cat.push({id,n,t,col:'#64748b',ic:'coins'});return id}
+function catAbbX(sp){const c=sp.cat.find(c=>c.t==='u'&&/abbonam/i.test(c.n));if(c)return c.id;const id='ctabb'+Date.now().toString(36);sp.cat.push({id,n:'Abbonamenti',t:'u',col:'#7C3AED',ic:'repeat'});return id}
 const credL=()=>((SP()&&SP().cred)||[]),credRestT=c=>r2((c.rest||[]).reduce((s,x)=>s+(+x.imp||0),0)),credResT=c=>r2((+c.imp||0)-credRestT(c));
 function applicaOp(x,o){
   const sp=x.spese;
   switch(o.k){
     case 'mov':if(sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);break;
-    case 'movMod':{const m=sp&&sp.mov.find(m=>m.id===o.id);if(m){Object.assign(m,o.m);if(m.t!=='t'){delete m.conto2;delete m.imp2}else if(o.m.imp2==null)delete m.imp2;if(m.src&&m.src.startsWith('b:'))m.man=true}break}
-    case 'movDel':if(sp){const m=sp.mov.find(m=>m.id===o.id);if(m&&m.src&&m.src.startsWith('b:')){sp.stipDel=sp.stipDel||[];sp.stipDel.push(m.src.slice(2))}sp.mov=sp.mov.filter(m=>m.id!==o.id)}break;
+    case 'movMod':{const m=sp&&sp.mov.find(m=>m.id===o.id);if(m){Object.assign(m,o.m);if(m.t!=='t'){delete m.conto2;delete m.imp2}else if(o.m.imp2==null)delete m.imp2;if(m.src&&(m.src.startsWith('b:')||m.src.startsWith('sat:')||m.src.startsWith('auto:')))m.man=true}break}
+    case 'movDel':if(sp){const m=sp.mov.find(m=>m.id===o.id);if(m&&m.src&&m.src.startsWith('b:')){sp.stipDel=sp.stipDel||[];sp.stipDel.push(m.src.slice(2))}if(m&&m.src&&(m.src.startsWith('sat:')||m.src.startsWith('auto:'))){sp.satNo=sp.satNo||[];if(!sp.satNo.includes(m.src))sp.satNo.push(m.src)}sp.mov=sp.mov.filter(m=>m.id!==o.id)}break;
     case 'rif':x.gar=x.gar||{veic:[],rif:[]};if(!x.gar.rif.some(r=>r.id===o.r.id))x.gar.rif.push(o.r);if(o.m&&sp&&!sp.mov.some(m=>m.id===o.m.id))sp.mov.push(o.m);(o.ms||[]).forEach(z=>{if(sp&&!sp.mov.some(m=>m.id===z.id))sp.mov.push(z)});break;
     /* t0.19.0: soldi prestati e restituzioni (come Spese › Prestiti del PC) */
     case 'cred':if(sp){sp.cred=sp.cred||[];if(!sp.cred.some(c=>c.id===o.c.id))sp.cred.push(o.c);if(o.m&&!sp.mov.some(m=>m.id===o.m.id)){o.m.cat=catPrestX(sp,'u');sp.mov.push(o.m)}}break;
     case 'credRest':{const c=sp&&(sp.cred||[]).find(c=>c.id===o.id);if(c){c.rest=c.rest||[];if(!c.rest.some(r=>r.id===o.r.id)){c.rest.push(o.r);c.rest.sort((a,b)=>a.d<b.d?-1:1)}if(o.m&&!sp.mov.some(m=>m.id===o.m.id)){o.m.cat=catPrestX(sp,'e');sp.mov.push(o.m)}}break}
+    /* t0.23.0: abbonamenti (spese ricorrenti con abb). I pagamenti li scrive il PC, come per le altre ricorrenti */
+    case 'abb':if(sp){sp.ric=sp.ric||[];if(!sp.ric.some(r=>r.id===o.r.id)){const r={...o.r,abb:{...(o.r.abb||{})}};if(r.cat==='__abb')r.cat=catAbbX(sp);sp.ric.push(r)}}break;
+    case 'abbMod':{const r=sp&&(sp.ric||[]).find(r=>r.id===o.id);if(r){const y={...o.x};if(y.cat==='__abb')y.cat=catAbbX(sp);Object.assign(r,y)}break}
+    /* t0.24.0: ricarica automatica (stessa src del PC, così non si duplica) e sue impostazioni */
+    case 'autoRic':if(sp&&!sp.mov.some(m=>m.src===o.m.src))sp.mov.push({...o.m});break;
+    case 'autoRicMod':{const m=sp&&sp.mov.find(m=>m.src===o.src);if(m&&!m.man){if(o.x)Object.assign(m,o.x);else m.imp=o.imp}break}
+    case 'contoSat':{const c=sp&&sp.conti.find(c=>c.id===o.id);if(c){if(o.nuovo&&!sp.conti.some(x=>x.id===o.nuovo.id))sp.conti.splice(sp.conti.indexOf(c)+1,0,{...o.nuovo});c.sat=o.sat}break}
+    case 'autoRicDel':if(sp)sp.mov=sp.mov.filter(m=>!(m.src===o.src&&!m.man));break;
+    case 'contoAuto':{const c=sp&&sp.conti.find(c=>c.id===o.id);if(c)c.auto=o.auto;break}
     case 'giorno':if(x.ore){x.ore.days=x.ore.days||{};if(o.rec)x.ore.days[o.d]=o.rec;else delete x.ore.days[o.d];x.ore._ts=o.ts}break;
     case 'bolPag':{const b=x.bol&&x.bol.bol.find(b=>b.id===o.id);if(b)b.pag=o.d;break}
     case 'todo':{x.sub=x.sub||{};const D=x.sub[o.sub]||(x.sub[o.sub]={tipo:'todo',card:[]});D.card=D.card||[];if(!D.card.some(c=>c.id===o.c.id))D.card.push(o.c);break}
@@ -661,7 +671,9 @@ function ricostruisci(){PREF_MEMO=null;if(!RAW){G=null;return}G=clona(RAW);G.spe
   /* il motore pubblicato ha i parametri predefiniti a 0: prendo quelli salvati dal PC in gestionale.json (stessi conti del PC) */
   if(G.ore&&G.ore.p)ORE.PARAMS.forEach(g=>g[1].forEach(p=>{const v=G.ore.p[p[0]];if(typeof v==='number')p[2]=v}));
   try{ORE.bind()}catch(e){console.error(e)}}
-function aggiungiOp(o,msg){OPS.push(o);salvaOps();ricostruisci();render();if(msg)toast(msg);programmaSync(600)}
+function aggiungiOp(o,msg){OPS.push(o);ricostruisci();/* t0.24.0: ricarica automatica (PayPal) dopo la modifica */try{const A=autoOpsT();if(A.length){OPS.push(...A);ricostruisci();const nuove=A.filter(x=>x.k==='autoRic');if(msg&&nuove.length)msg+=' · ricarica automatica di '+eur(r2(nuove.reduce((s,x)=>s+x.m.imp,0)))}}catch(e){console.error('Ricarica automatica',e)}
+  /* t0.25.0: Satispay (ricariche, arrotondamenti, accantonamenti) */try{const B=satOpsT();if(B.length){OPS.push(...B);ricostruisci();const ar=B.filter(x=>x.k==='autoRic'&&x.m.src.startsWith('sat:a:'));if(msg&&ar.length===1&&o.k==='mov')msg+=' · '+eur(ar[0].m.imp)+' nel salvadanaio'}}catch(e){console.error('Satispay',e)}
+  salvaOps();render();if(msg)toast(msg);programmaSync(600)}
 
 /* ---------- archivio locale (IndexedDB): ultima versione del file, per usarlo anche senza rete ---------- */
 const idb=()=>new Promise((ok,ko)=>{const r=indexedDB.open('gestionale-tel',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
@@ -893,7 +905,7 @@ const satGiornoT=(d,gs,dir)=>{let x=d;for(let i=0;i<7;i++){if(dParse(x).getDay()
 function satCardT(c){const z=c.sat,gs=z.gs??1,s=saldo(c.id,OGGI),b=+z.bud||0,ult=satGiornoT(OGGI,gs,-1),pross=satGiornoT(dAdd(OGGI,1),gs,1),q=r2(b-s),ric=q>(+z.min||0)?q:0,v=c.val,M=SP().mov;
   const speso=r2(M.filter(m=>m.conto===c.id&&m.t==='u'&&m.d>=ult&&m.d<=OGGI).reduce((t,m)=>t+(+m.imp||0),0)),salv=contoDi(z.salv),ym=ymOf(OGGI);
   const arrM=r2(M.filter(m=>m.src&&m.src.startsWith('sat:a:')&&m.conto===c.id&&m.d.startsWith(ym)).reduce((t,m)=>t+(+m.imp||0),0)),pct=b?Math.max(0,Math.min(100,s/b*100)):0;
-  return `<div class="card"><div class="hd">${ic('wallet','i s')}${esc(c.n)}${/satispay/i.test(c.n)?'':' · Satispay'}</div>
+  return `<div class="card"><div class="hd">${ic('wallet','i s')}${esc(c.n)}${/satispay/i.test(c.n)?'':' · Satispay'}<span class="dx"><button class="link" data-satimp="${esc(c.id)}">Impostazioni</button></span></div>
     <div class="riga" style="display:block"><div style="display:flex;justify-content:space-between"><span>Disponibile</span><b class="num ${s<0?'giu':''}">${fv(s,v)}</b></div><div class="bar"><i style="width:${pct}%;background:var(--spe)"></i></div>
       <div class="sub">budget ${fv(b,v)} · speso da ${GG_LUNGHI[gs]} ${fv(speso,v)}</div></div>
     <div class="riga"><div class="grow">Prossima ricarica<div class="sub">${GG_LUNGHI[gs]} ${fDb(pross)}${ric?' · da '+esc((contoDi(z.da)||{}).n||'?'):''}</div></div><b class="num">${ric?fv(ric,v):'—'}</b></div>
@@ -967,18 +979,88 @@ VISTE.spese=()=>{
       ${giorni.map(d=>`<div class="card"><div class="hd">${GGL[dParse(d).getDay()]} ${+d.slice(8)}${d===OGGI?' · oggi':''}</div>${L.filter(m=>m.d===d).map(rigaMov).join('')}</div>`).join('')||'<div class="vuoto">Nessun movimento.</div>'}`}
   else{const C=SP().conti,tot=r2(C.reduce((s,c)=>s+tb(saldo(c.id,OGGI),c.val),0));
     h=`<div class="kpi" style="--k:var(--spe)"><div class="lab">Saldo di tutti i conti</div><div class="val">${eur(tot)}</div></div>
-      ${C.filter(c=>c.sat&&c.sat.on).map(satCardT).join('')}
-      <div class="card">${C.map(c=>{const s=saldo(c.id,OGGI);return `<div class="riga click" data-riall="${esc(c.id)}">${ic('wallet')}<div class="grow">${esc(c.n)}<div class="sub">${c.base?'riallineato al '+fDb(c.base.d):'tocca per riallineare con la banca'}</div></div><b class="num ${s<0?'giu':''}">${fv(s,c.val)}</b></div>`}).join('')}</div>`}
+      ${C.filter(c=>c.sat&&c.sat.on).map(satCardT).join('')}${C.some(c=>c.sat&&c.sat.on)?'':C.filter(c=>/satispay/i.test(c.n)).map(c=>`<div class="card"><div class="riga click" data-satimp="${esc(c.id)}">${ic('wallet','i s')}<div class="grow">Imposta ${esc(c.n)}<div class="sub">ricarica settimanale, arrotondamenti e salvadanaio</div></div>${ic('right','i s')}</div></div>`).join('')}
+      <div class="card">${C.map(c=>{const s=saldo(c.id,OGGI);return `<div class="riga click" data-riall="${esc(c.id)}">${ic('wallet')}<div class="grow">${esc(c.n)}<div class="sub">${c.auto&&c.auto.on&&contoDi(c.auto.da)?'si ricarica da '+esc(contoDi(c.auto.da).n)+' · ':''}${c.base?'riallineato al '+fDb(c.base.d):'tocca per riallineare con la banca'}</div></div><b class="num ${s<0?'giu':''}">${fv(s,c.val)}</b></div>`}).join('')}</div>`}
   return{t:'Spese',h:seg+h,dopo:()=>{document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{UI.speSeg=b.dataset.seg;render()});
-    document.querySelectorAll('[data-riall]').forEach(el=>el.onclick=()=>riallinea(el.dataset.riall));
+    document.querySelectorAll('[data-riall]').forEach(el=>el.onclick=()=>riallinea(el.dataset.riall));document.querySelectorAll('[data-satimp]').forEach(el=>el.onclick=()=>foglioSatT(el.dataset.satimp));
     document.querySelectorAll('[data-pref]').forEach(b=>b.onclick=()=>{if(!b.dataset.pref){formMov(null);return}usaPref(prefL().find(p=>p.id===b.dataset.pref))});
     if($('s-prec')){$('s-prec').onclick=()=>{UI.speM=ymAdd(UI.speM,-1);render()};$('s-succ').onclick=()=>{UI.speM=ymAdd(UI.speM,1);render()}}}};
 };
 const optConti=sel=>SP().conti.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.n)}${c.val&&c.val!==VB()?' ('+esc(c.val)+')':''}</option>`).join('');
 const contoPred=()=>lsGet('tel-conto','')&&contoDi(lsGet('tel-conto',''))?lsGet('tel-conto',''):((SP().stip&&SP().stip.conto)||SP().conti[0].id);
 /* riallinea con la banca: il saldo che vedi nell'app della banca diventa il punto di partenza del conto */
+/* t0.24.0: ricarica automatica (PayPal), come sul PC: c.auto={on,da,dal}. Se a fine giornata il saldo va sotto zero, trasferimento dal conto collegato
+   per la parte che manca. Guardo gli ultimi 56 giorni e preparo le operazioni che mancano (nuove, importi da correggere, da togliere); le modificate a mano non si toccano */
+function autoOpsT(){const S=SP();if(!S)return [];const out=[],no=new Set(S.satNo||[]),vecchio=dAdd(OGGI,-56);
+  S.conti.filter(c=>c.auto&&c.auto.on&&c.auto.dal&&contoDi(c.auto.da)&&c.auto.da!==c.id).forEach(c=>{const z=c.auto,pre='auto:'+c.id+':',ex=new Map();
+    S.mov.forEach(m=>{if(m.src&&m.src.startsWith(pre))ex.set(m.src.slice(pre.length),m)});let corr=0;const da=z.dal>vecchio?z.dal:vecchio;
+    [...new Set(S.mov.filter(m=>m.d>=da&&m.d<=OGGI&&(m.conto===c.id||m.conto2===c.id)).map(m=>m.d))].sort().forEach(d=>{const src=pre+d;if(no.has(src))return;const e=ex.get(d);if(e&&e.man)return;
+      const s=r2(saldo(c.id,d)+corr-(e?deltaConto(e,c.id):0)),q=r2(-s);
+      if(q>0.004){if(!e){out.push({k:'autoRic',m:{id:nid('mv'),d,t:'t',imp:q,conto:z.da,conto2:c.id,cat:'',note:'Ricarica automatica '+c.n,src}});corr+=q}else if(r2(e.imp)!==q){out.push({k:'autoRicMod',src,imp:q});corr+=q-e.imp}}
+      else if(e){out.push({k:'autoRicDel',src});corr-=e.imp}})});
+  return out}
+/* t0.25.0: Satispay anche dal telefono. Stesso calcolo del PC (spSat) su una copia dei dati: le differenze diventano operazioni con la stessa src del PC
+   ('sat:a:'+uscita, 'sat:r:'+conto+':'+data, 'sat:m:'+conto+':'+mese), così il PC le riconosce e non le duplica */
+function saldoX(S,id,fino){const c=S.conti.find(c=>c.id===id);if(!c)return 0;const b=c.base;
+  if(b&&b.d){let s=+b.imp||0;const f=fino||'9999-12-31';S.mov.forEach(m=>{const k=deltaConto(m,id);if(!k)return;if(m.d>b.d&&m.d<=f)s+=k;else if(m.d>f&&m.d<=b.d)s-=k});return r2(s)}
+  let s=+c.s0||0;S.mov.forEach(m=>{if(fino&&m.d>fino)return;s+=deltaConto(m,id)});return r2(s)}
+const satArrT=imp=>{const v=r2(+imp||0),c=r2(Math.ceil(v-0.0001)-v);return c>0&&c<1?c:0};
+function spSatX(S){const cd=id=>S.conti.find(c=>c.id===id),L=S.conti.filter(c=>c.sat&&c.sat.on);if(!L.length)return;
+  const no=new Set(S.satNo||[]),bySrc=new Map(),ids=new Map();S.mov.forEach(m=>{ids.set(m.id,m);if(m.src&&m.src.startsWith('sat:'))bySrc.set(m.src,m)});
+  const via=new Set(),crea=x=>{S.mov.push(x);bySrc.set(x.src,x)};
+  bySrc.forEach((x,src)=>{if(!src.startsWith('sat:a:'))return;const m=ids.get(src.slice(6)),c=m&&cd(m.conto);
+    if(!m||m.t!=='u'||!c||!c.sat||!c.sat.on||!c.sat.arr||m.d<(c.sat.dal||'')||!satArrT(m.imp))via.add(x)});
+  L.forEach(c=>{const z=c.sat;if(!z.dal)return;const salv=cd(z.salv)&&z.salv!==c.id?z.salv:null,banca=cd(z.da)&&z.da!==c.id?z.da:null;
+    if(salv&&+z.mImp>0){const from=z.mDa==='banca'?banca:c.id;
+      if(from)for(let ym=ymOf(z.dal),g=0;ym<=ymOf(OGGI)&&g<600;ym=ymAdd(ym,1),g++){const d=ym+'-'+pad(Math.min(+z.mG||1,new Date(+ym.slice(0,4),+ym.slice(5),0).getDate()));
+        if(d<z.dal||d>OGGI)continue;const src='sat:m:'+c.id+':'+ym;if(no.has(src)||bySrc.has(src))continue;
+        crea({id:nid('mv'),d,t:'t',imp:r2(+z.mImp),conto:from,conto2:salv,cat:'',note:'Salvadanaio · accantonamento di '+MESI[+ym.slice(5)-1],src})}}
+    if(salv&&z.arr)S.mov.slice().forEach(m=>{if(m.t!=='u'||m.conto!==c.id||m.d<z.dal)return;const src='sat:a:'+m.id;if(no.has(src))return;const cts=satArrT(m.imp),ex=bySrc.get(src);if(!cts)return;
+      if(!ex)crea({id:nid('mv'),d:m.d,t:'t',imp:cts,conto:c.id,conto2:salv,cat:'',note:'Arrotondamento · '+(m.note||'pagamento'),src});
+      else if(!ex.man&&!via.has(ex)&&(r2(ex.imp)!==cts||ex.d!==m.d||ex.conto!==c.id||ex.conto2!==salv))Object.assign(ex,{imp:cts,d:m.d,conto:c.id,conto2:salv})})});
+  if(via.size)S.mov=S.mov.filter(m=>!via.has(m));
+  L.forEach(c=>{const z=c.sat,banca=cd(z.da)&&z.da!==c.id?z.da:null,b=+z.bud||0;if(!z.dal||!banca||!(b>0))return;const vecchio=dAdd(OGGI,-56);
+    for(let d=satGiornoT(z.dal,z.gs??1,1),g=0;d<=OGGI&&g<1000;d=dAdd(d,7),g++){const src='sat:r:'+c.id+':'+d;if(no.has(src))continue;const ex=bySrc.get(src);
+      if(ex&&(ex.man||d<vecchio))continue;const bb=ex&&ex.sb?+ex.sb:b,s=saldoX(S,c.id,dAdd(d,-1)),q=r2(bb-s);
+      if(!(q>(+z.min||0))){if(ex){S.mov=S.mov.filter(m=>m!==ex);bySrc.delete(src)}continue}
+      if(!ex)crea({id:nid('mv'),d,t:'t',imp:q,conto:banca,conto2:c.id,cat:'',note:'Ricarica '+c.n,src,sb:b});
+      else if(r2(ex.imp)!==q||ex.conto!==banca){ex.imp=q;ex.conto=banca}}})}
+function satOpsT(){const S0=SP();if(!S0||!S0.conti.some(c=>c.sat&&c.sat.on))return [];const S=clona(S0);spSatX(S);
+  const a=new Map(),b=new Map(),out=[];S0.mov.forEach(m=>{if(m.src&&m.src.startsWith('sat:'))a.set(m.src,m)});S.mov.forEach(m=>{if(m.src&&m.src.startsWith('sat:'))b.set(m.src,m)});
+  b.forEach((m,src)=>{const e=a.get(src);if(!e){out.push({k:'autoRic',m});return}const x={};['imp','d','conto','conto2'].forEach(k=>{if(e[k]!==m[k])x[k]=m[k]});if(Object.keys(x).length)out.push({k:'autoRicMod',src,x})});
+  a.forEach((m,src)=>{if(!b.has(src)&&!m.man)out.push({k:'autoRicDel',src})});return out}
+/* impostazioni Satispay dal telefono (op 'contoSat'; il salvadanaio nuovo viaggia con l'operazione) */
+function foglioSatT(id){const c=contoDi(id);if(!c)return;const z=c.sat||{},altri=SP().conti.filter(x=>x.id!==id),banca=z.da||((SP().stip&&SP().stip.conto)||((altri.find(x=>!/salvadanaio/i.test(x.n))||altri[0]||{}).id)),
+    salvP=z.salv||((altri.find(x=>/salvadanaio/i.test(x.n))||{}).id)||'__nuovo',opt=(L,sel)=>L.map(([v,n])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(n)}</option>`).join('');
+  const v=foglio('Satispay · '+esc(c.n),`<div class="sub">Ricarica ogni settimana fino al budget (se hai speso più della soglia), arrotonda i pagamenti all'euro mettendo i centesimi nel salvadanaio e, se vuoi, accantona una cifra al mese. I movimenti automatici partono dalla data che scegli.</div>
+    <div class="campi"><label class="chk pieno"><input type="checkbox" id="st-on" ${z.on!==false?'checked':''}>Gestisci ${esc(c.n)} come Satispay</label>
+      <label class="cmp">Budget settimanale<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="st-bud" value="${z.bud||''}"></label>
+      <label class="cmp">Giorno della ricarica<select class="campo" id="st-gs">${opt([1,2,3,4,5,6,0].map(i=>[String(i),GG_LUNGHI[i]]),String(z.gs??1))}</select></label>
+      <label class="cmp">Solo se ho speso più di<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="st-min" value="${z.min??5}"></label>
+      <label class="cmp">Si ricarica dal conto<select class="campo" id="st-da">${opt(altri.map(x=>[x.id,x.n]),banca)}</select></label>
+      <label class="cmp pieno">Salvadanaio<select class="campo" id="st-salv">${opt([['__nuovo','Nuovo conto «Salvadanaio '+c.n+'»']].concat(altri.map(x=>[x.id,x.n])),salvP)}</select></label>
+      <label class="chk pieno"><input type="checkbox" id="st-arr" ${z.arr!==false?'checked':''}>Arrotonda i pagamenti all'euro e metti i centesimi nel salvadanaio</label>
+      <label class="cmp">Ogni mese metti da parte<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="st-mi" value="${z.mImp||''}" placeholder="niente"></label>
+      <label class="cmp">Il giorno<input class="campo" type="number" inputmode="numeric" step="1" min="1" max="31" id="st-mg" value="${z.mG||1}"></label>
+      <label class="cmp pieno">Preso da<select class="campo" id="st-md">${opt([['sat','Saldo di '+c.n],['banca','Conto della ricarica']],z.mDa||'sat')}</select></label>
+      <label class="cmp pieno">Movimenti automatici dal<input class="campo" type="date" id="st-dal" value="${z.dal||OGGI}"></label></div><div class="errore" id="st-err"></div>`,`<button class="btn" id="st-ok">${ic('check','i s')}Salva</button>`);
+  const q=k=>v.querySelector('#'+k);q('st-ok').onclick=()=>{const err=t=>{q('st-err').textContent=t};
+    if(!q('st-on').checked){if(!c.sat){v.remove();return}v.remove();aggiungiOp({k:'contoSat',id,sat:{...c.sat,on:false}},'Satispay spento');return}
+    const bud=r2(+q('st-bud').value||0),mG=Math.round(+q('st-mg').value||1);if(!(bud>0))return err('Scrivi il budget settimanale');if(mG<1||mG>31)return err('Il giorno del mese va da 1 a 31');
+    let salv=q('st-salv').value,nuovo=null;if(salv==='__nuovo'){nuovo={id:nid('co'),n:'Salvadanaio '+c.n,val:c.val||VB(),s0:0};salv=nuovo.id}if(salv===q('st-da').value)return err('Il salvadanaio deve essere diverso dal conto della ricarica');
+    const sat={on:true,bud,gs:+q('st-gs').value,min:r2(+q('st-min').value||0),da:q('st-da').value,arr:q('st-arr').checked,salv,mImp:r2(+q('st-mi').value||0),mG,mDa:q('st-md').value,dal:q('st-dal').value||OGGI};
+    v.remove();aggiungiOp({k:'contoSat',id,sat,nuovo},'Satispay impostato')}}
+function foglioAutoT(id){const c=contoDi(id);if(!c)return;const z=c.auto||{},altri=SP().conti.filter(x=>x.id!==id),pr=z.da||((SP().stip&&SP().stip.conto)||(altri[0]||{}).id);
+  const v=foglio('Ricarica automatica · '+esc(c.n),`<div class="sub">Quando un pagamento con ${esc(c.n)} porterebbe il saldo sotto zero, segno lo stesso giorno un trasferimento dal conto collegato per la parte che manca, come fa PayPal con il conto principale.</div>
+    <div class="campi"><label class="chk pieno"><input type="checkbox" id="au-on" ${z.on!==false?'checked':''}>Ricarica automatica attiva</label>
+      <label class="cmp pieno">Prende i soldi dal conto<select class="campo" id="au-da">${altri.map(x=>`<option value="${esc(x.id)}" ${x.id===pr?'selected':''}>${esc(x.n)}</option>`).join('')}</select></label>
+      <label class="cmp pieno">Dal<input class="campo" type="date" id="au-dal" value="${z.dal||OGGI}"></label></div>`,`<button class="btn" id="au-ok">${ic('check','i s')}Salva</button>`);
+  v.querySelector('#au-ok').onclick=()=>{const on=v.querySelector('#au-on').checked,auto={on,da:v.querySelector('#au-da').value,dal:v.querySelector('#au-dal').value||OGGI};
+    v.remove();aggiungiOp({k:'contoAuto',id,auto},on?'Ricarica automatica attiva':'Ricarica automatica spenta')}}
 function riallinea(id){const c=contoDi(id);if(!c)return;const v=foglio('Riallinea '+esc(c.n),`<div class="sub">Scrivi il saldo che vedi adesso nell'app della banca. Quadro oggi calcola <b>${fv(saldo(id,OGGI),c.val)}</b>.</div>
+    <div class="sub" style="margin-top:6px"><button class="link" id="ra-sat">Satispay: ${c.sat&&c.sat.on?'attivo, budget '+fv(c.sat.bud,c.val):'no'}</button> · <button class="link" id="ra-auto">Ricarica automatica: ${c.auto&&c.auto.on&&contoDi(c.auto.da)?'attiva, da '+esc(contoDi(c.auto.da).n):'spenta'}</button></div>
     <div class="campi"><label class="cmp">Saldo della banca<input class="campo" type="number" inputmode="decimal" step="0.01" id="ra-imp"></label><label class="cmp">Al giorno<input class="campo" type="date" id="ra-d" value="${OGGI}"></label></div><div class="errore" id="ra-err"></div>`,`<button class="btn" id="ra-ok">${ic('check','i s')}Riallinea</button>`);
+  v.querySelector('#ra-auto').onclick=()=>{v.remove();foglioAutoT(id)};v.querySelector('#ra-sat').onclick=()=>{v.remove();foglioSatT(id)};
   v.querySelector('#ra-ok').onclick=()=>{const x=v.querySelector('#ra-imp').value;if(x===''||isNaN(+x)){v.querySelector('#ra-err').textContent='Scrivi il saldo della banca';return}const d=v.querySelector('#ra-d').value||OGGI,dif=r2(+x-saldo(id,d));
     v.remove();aggiungiOp({k:'contoBase',id,base:{d,imp:r2(+x)}},Math.abs(dif)<0.005?'Il conto era già in pari':'Riallineato: differenza di '+fv(dif,c.val))}}
 /* tasto della cassa: tastierino, data e conto già pronti (come la cassa del PC) */
@@ -1513,14 +1595,40 @@ PAGINE.abb=()=>{const A=abbLT().filter(abbAttT).map(r=>({r,nx:abbProssT(r)})).so
   const riga=({r,nx})=>`<div class="riga click" data-abb="${esc(r.id)}"><span class="ci" style="background:#7C3AED">${ic('repeat','i s')}</span><div class="grow"><div class="ell">${esc(r.n)}</div><div class="sub">${FREQ_T[r.f]||''}${nx?' · rinnovo '+fDb(nx):''}${r.fine?' · disdetto':''}</div></div><b class="num">${fv(+r.imp,valC(r.conto))}</b></div>`;
   return{t:'Abbonamenti',h:`<div class="kpis"><div class="kpi" style="--k:var(--spe)"><div class="lab">Al mese</div><div class="val">${eur(mese)}</div></div><div class="kpi" style="--k:var(--spe)"><div class="lab">All'anno</div><div class="val">${eur(r2(mese*12))}</div></div></div>
     ${avv.length?`<div class="card"><div class="hd">Da controllare</div>${avv.map(x=>`<div class="riga"><div class="grow sub">${x}</div></div>`).join('')}</div>`:''}
-    <div class="card">${A.map(riga).join('')||'<div class="vuoto">Nessun abbonamento. Si scrivono dal PC, in Spese › Abbonamenti.</div>'}</div>
+    <div class="sub" style="margin:6px 2px;display:flex;justify-content:flex-end"><button class="link" id="abb-nuovo">+ Nuovo abbonamento</button></div>
+    <div class="card">${A.map(riga).join('')||'<div class="vuoto">Nessun abbonamento. Aggiungilo con «Nuovo abbonamento».</div>'}</div>
     ${F.length?`<div class="card"><div class="hd">Disdetti e sospesi</div>${F.map(r=>riga({r,nx:null})).join('')}</div>`:''}`,
-    dopo:()=>document.querySelectorAll('[data-abb]').forEach(el=>el.onclick=()=>{const r=abbLT().find(x=>x.id===el.dataset.abb);if(!r)return;const a=r.abb,nx=abbProssT(r),sp=r2(SP().mov.filter(m=>m.ric===r.id).reduce((s,m)=>s+(+m.imp||0),0));
-      foglio(esc(r.n),`<div class="card"><div class="riga"><div class="grow">Importo</div><b>${fv(+r.imp,valC(r.conto))} ${FREQ_T[r.f]||''}</b></div><div class="riga"><div class="grow">Al mese</div><b>${eur(abbMeseT(r))}</b></div>
+    dopo:()=>{$('abb-nuovo').onclick=()=>formAbbT(null);document.querySelectorAll('[data-abb]').forEach(el=>el.onclick=()=>{const r=abbLT().find(x=>x.id===el.dataset.abb);if(!r)return;const a=r.abb,nx=abbProssT(r),sp=r2(SP().mov.filter(m=>m.ric===r.id).reduce((s,m)=>s+(+m.imp||0),0));
+      const w=foglio(esc(r.n),`<div class="card"><div class="riga"><div class="grow">Importo</div><b>${fv(+r.imp,valC(r.conto))} ${FREQ_T[r.f]||''}</b></div><div class="riga"><div class="grow">Al mese</div><b>${eur(abbMeseT(r))}</b></div>
         <div class="riga"><div class="grow">Prossimo rinnovo</div><b>${nx?fD(nx):'—'}</b></div><div class="riga"><div class="grow">Conto</div><span>${esc((contoDi(r.conto)||{}).n||'')}</span></div>
         <div class="riga"><div class="grow">Speso finora</div><b>${eur(sp)}</b></div>${r.fine?`<div class="riga"><div class="grow">Disdetto, ultimo pagamento</div><b>${fD(r.fine)}</b></div>`:''}
         ${a.prova?`<div class="riga"><div class="grow">Prova gratuita fino al</div><span>${fD(a.prova)}</span></div>`:''}${+a.preav?`<div class="riga"><div class="grow">Preavviso per disdire</div><span>${a.preav} giorni</span></div>`:''}
-        ${a.sito?`<div class="riga"><div class="grow sub">${esc(a.sito)}</div></div>`:''}${a.note?`<div class="riga"><div class="grow sub">${esc(a.note)}</div></div>`:''}</div>`,'')})}};
+        ${a.sito?`<div class="riga"><div class="grow sub">${esc(a.sito)}</div></div>`:''}${a.note?`<div class="riga"><div class="grow sub">${esc(a.note)}</div></div>`:''}</div>`,`<button class="btn sec" id="ab-mod">Modifica</button>${abbAttT(r)&&!r.fine?`<button class="btn sec" id="ab-disd">Disdici</button>`:''}`);
+      w.querySelector('#ab-mod').onclick=()=>{w.remove();formAbbT(r)};const dz=w.querySelector('#ab-disd');if(dz)dz.onclick=()=>{w.remove();disdiciAbbT(r)}})}}};
+/* t0.23.0: nuovo abbonamento o modifica dal telefono (operazioni 'abb' e 'abbMod'). Se è attivo da tempo, i pagamenti passati contano come già scritti */
+function formAbbT(r){const a=(r&&r.abb)||{},cA=SP().cat.find(c=>c.t==='u'&&/abbonam/i.test(c.n)),catSel=r?r.cat||'':cA?cA.id:'__abb';
+  const optCat=[['','—']].concat(SP().cat.filter(c=>c.t==='u').map(c=>[c.id,nomeCat(c)]),cA?[]:[['__abb','Abbonamenti (nuova)']]).map(([v,n])=>`<option value="${esc(v)}" ${v===catSel?'selected':''}>${esc(n)}</option>`).join('');
+  const optF=['w','m','b','t','s','a'].map(f=>`<option value="${f}" ${f===(r?r.f:'m')?'selected':''}>${FREQ_T[f]}</option>`).join('');
+  const v=foglio(r?esc(r.n):'Nuovo abbonamento',`<div class="campi"><label class="cmp pieno">Nome<input class="campo" id="ab-n" value="${esc(r?r.n:'')}" placeholder="es. Netflix, palestra, telefono"></label>
+    <label class="cmp">Importo<input class="campo" type="number" inputmode="decimal" step="0.01" min="0" id="ab-i" value="${r?r.imp:''}"></label><label class="cmp">Ogni quanto<select class="campo" id="ab-f">${optF}</select></label>
+    <label class="cmp">${r?'Primo pagamento':'Prossimo (o primo) pagamento'}<input class="campo" type="date" id="ab-d" value="${r?r.da:OGGI}"></label><label class="cmp">Conto o carta<select class="campo" id="ab-c">${optConti(r?r.conto:contoPred())}</select></label>
+    <label class="cmp pieno">Categoria<select class="campo" id="ab-cat">${optCat}</select></label>
+    ${r?'':'<label class="chk pieno"><input type="checkbox" id="ab-gia" checked>I pagamenti già passati sono già nei movimenti</label>'}
+    <label class="cmp">Prova gratuita fino al<input class="campo" type="date" id="ab-p" value="${a.prova||''}"></label><label class="cmp">Preavviso disdetta (giorni)<input class="campo" type="number" inputmode="numeric" step="1" min="0" id="ab-pv" value="${a.preav||''}"></label>
+    <label class="cmp pieno">Dove si gestisce<input class="campo" id="ab-s" value="${esc(a.sito||'')}" placeholder="sito, app o numero"></label><label class="cmp pieno">Note<input class="campo" id="ab-no" value="${esc(a.note||'')}"></label>
+    ${r?`<label class="chk pieno"><input type="checkbox" id="ab-off" ${r.off?'checked':''}>Sospeso</label>`:''}</div><div class="sub">I pagamenti diventano uscite da sole alla loro data, quando il PC riceve la modifica.</div><div class="errore" id="ab-err"></div>`,
+    `<button class="btn" id="ab-ok">${ic('check','i s')}Salva</button>`);
+  const q=id=>v.querySelector('#'+id);q('ab-ok').onclick=()=>{const n=q('ab-n').value.trim(),imp=r2(parseFloat(q('ab-i').value)||0),da=q('ab-d').value;
+    if(!n){q('ab-err').textContent='Scrivi il nome';return}if(!(imp>0)){q('ab-err').textContent='Scrivi l\'importo';return}if(!da){q('ab-err').textContent='Scrivi la data del pagamento';return}
+    const abb={};if(q('ab-p').value)abb.prova=q('ab-p').value;const pv=Math.round(+q('ab-pv').value||0);if(pv>0)abb.preav=pv;if(q('ab-s').value.trim())abb.sito=q('ab-s').value.trim();if(q('ab-no').value.trim())abb.note=q('ab-no').value.trim();
+    const x={n,imp,f:q('ab-f').value,da,conto:q('ab-c').value,cat:q('ab-cat').value,abb};
+    if(r){x.off=q('ab-off').checked;v.remove();aggiungiOp({k:'abbMod',id:r.id,x},'Abbonamento aggiornato');return}
+    const nr={id:nid('rc'),t:'u',rate:null,fine:'',off:false,k:0,...x};if(q('ab-gia').checked){let k=0;while(k<800&&occ(nr,k)<=OGGI)k++;nr.k=k}
+    v.remove();aggiungiOp({k:'abb',r:nr},n+' aggiunto agli abbonamenti')}}
+function disdiciAbbT(r){let ult=null;for(let k=0;k<(r.k||0);k++)ult=occ(r,k);
+  const v=foglio('Disdici '+esc(r.n),`<div class="sub">Dopo l'ultimo pagamento non vengono scritti altri rinnovi. L'abbonamento resta tra i disdetti.</div><div class="campi"><label class="cmp pieno">Ultimo pagamento il<input class="campo" type="date" id="dz-d" value="${ult||OGGI}"></label></div><div class="errore" id="dz-err"></div>`,`<button class="btn" id="dz-ok">${ic('check','i s')}Disdici</button>`);
+  v.querySelector('#dz-ok').onclick=()=>{const d=v.querySelector('#dz-d').value;if(!d||d<r.da){v.querySelector('#dz-err').textContent='La data non può essere prima del primo pagamento ('+fD(r.da)+')';return}
+    v.remove();aggiungiOp({k:'abbMod',id:r.id,x:{fine:d}},r.n+' disdetto: ultimo pagamento il '+fD(d))}}
 /* t0.19.0: soldi prestati: scheda con le restituzioni, nuova restituzione, nuovo prestito */
 function foglioCredT(id){const c=credL().find(x=>x.id===id);if(!c)return;const res=credResT(c);
   const v=foglio('Prestito a '+c.chi,`<div class="card"><div class="riga"><div class="grow">Prestati il ${fD(c.d)}</div><b>${eur(c.imp)}</b></div>${(c.rest||[]).map(r=>`<div class="riga"><div class="grow sub">Ridati il ${fD(r.d)}</div><span class="su">+${eur(r.imp)}</span></div>`).join('')}
